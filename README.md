@@ -1,3 +1,8 @@
+<p align="center">
+  <a href="docs/media/trailer.mp4"><img src="docs/media/trailer-preview.gif" width="100%" alt="异能前线 NOVA FRONT 游戏实录：猎隼开镜、先锋举盾、幽影隐身"></a>
+</p>
+<p align="center"><a href="docs/media/trailer.mp4"><b>▶ 观看完整视频</b></a>（游戏内实录，1080p 60 帧，74 秒，白天/夜晚两张地图，无声）</p>
+
 # 异能前线 NOVA FRONT
 
 基于 three.js 的在线联机 FPS：一座永不停火的村庄战场，昼夜交替，每边 10 名 NPC 冲锋步兵不断从军营出击，
