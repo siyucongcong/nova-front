@@ -1,0 +1,129 @@
+/* NOVA FRONT — heroes: the roster and hero card (lobby, in-battle change), the talent screen's tabs and numbers, and the
+   overlays of a hero's own abilities (rifle scope, drone camera, cloak). Colours, fonts and the notch come from ui.css. */
+
+/* ---------------------------------------------------------------- roster: one chip per hero */
+#lobby main { grid-template-columns: minmax(300px, 420px) minmax(380px, 640px); }
+#lobby .join-row .field { min-width: 0; }      /* the room-code box gives way, so the button beside it stays inside its column */
+#lobby section.hero > .sec-k { align-self: flex-start; padding: 5px 10px 4px; background: rgba(8, 14, 20, .86); border-left: 2px solid var(--cyan); text-shadow: none; }      /* same reason: cyan type on a bright sky needs a plate */
+.hx-roster { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.hx-chip { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 10px 4px 8px; font-family: inherit; color: var(--dim); background: rgba(8, 14, 20, .86); border: 1px solid var(--line); cursor: pointer; clip-path: var(--notch); transition: background .12s, border-color .12s, color .12s; }
+.hx-chip:hover { border-color: var(--cyan); color: var(--text); }
+/* the roster sits straight on the 3D scene: a selected chip keeps an opaque dark plate under its cyan tint, or a bright sky washes it out */
+.hx-chip.on { border-color: var(--cyan); background: linear-gradient(180deg, rgba(79, 227, 255, .07), rgba(79, 227, 255, .24)), rgb(8, 14, 20); color: var(--text); box-shadow: inset 0 -3px 0 var(--cyan), inset 0 0 0 1px rgba(79, 227, 255, .5); }
+.hx-chip.on b { color: #fff; }
+.hx-chip .hx-em { width: 34px; height: 34px; color: var(--cyan); }
+.hx-chip.on .hx-em { filter: drop-shadow(0 0 6px rgba(79, 227, 255, .6)); }
+.hx-chip b { font-size: 15px; letter-spacing: .14em; white-space: nowrap; }
+.hx-chip small { max-width: 100%; font-size: 10px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hx-chip em { font: 10px var(--mono); font-style: normal; letter-spacing: .1em; color: var(--amber); }
+.hx-chip.cur::after { content: '使用中'; position: absolute; left: 5px; top: 4px; font: 9px var(--mono); color: var(--green); white-space: nowrap; }
+.hx-pts { position: absolute; right: 5px; top: 5px; min-width: 16px; height: 16px; padding: 0 3px; font: 700 10px/16px var(--mono); font-style: normal; text-align: center; color: #2a1800; background: var(--amber); }
+.hx-roster.tabs { margin-top: 14px; }
+.tabs .hx-chip { flex-direction: row; justify-content: center; gap: 6px; padding: 7px 6px; }
+.tabs .hx-chip b { letter-spacing: .08em; }
+.tabs .hx-chip em { white-space: nowrap; }
+.tabs .hx-chip small { display: none; }
+.tabs .hx-chip .hx-em { width: 22px; height: 22px; }
+.tabs .hx-chip.cur::after { position: static; order: 9; }
+.tabs .hx-pts { position: static; }
+
+/* ---------------------------------------------------------------- a hero's card */
+.hx-card { padding: 18px 20px; }
+.hx-emblem { width: 64px; height: 64px; display: block; }
+.hx-role { margin-left: 10px; padding: 2px 7px; font: 500 11px var(--mono); letter-spacing: .12em; vertical-align: middle; color: var(--amber); border: 1px solid rgba(255, 179, 71, .45); }
+.hx-points { color: var(--amber); }
+.hx-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+.hx-bars span { display: flex; flex-direction: column; gap: 4px; }
+.hx-bars small { font: 10px var(--mono); letter-spacing: .14em; color: var(--dim); }
+.hx-bars i { display: flex; gap: 3px; }
+.hx-bars u { flex: 1; height: 5px; background: rgba(255, 255, 255, .12); transform: skewX(-14deg); }
+.hx-bars u.on { background: var(--cyan); }
+.abil.hx-abil { gap: 7px; }
+.hx-abil li { grid-template-columns: 30px 46px 88px 1fr; align-items: center; gap: 8px; line-height: 1.4; }
+.hx-ico { display: grid; place-items: center; width: 30px; height: 30px; color: var(--cyan); background: rgba(5, 8, 11, .5); border: 1px solid var(--line); }
+.hx-ico svg { width: 22px; height: 22px; }
+.hx-abil li.wpn .hx-ico, .hx-abil li.psv .hx-ico { color: var(--amber); border-color: rgba(255, 179, 71, .35); }
+.hx-abil kbd { margin: 0; justify-self: start; }
+.hx-abil li.psv kbd { border-style: dashed; color: var(--dim); }
+.hx-card .soon { line-height: 1.5; }
+.hx-wn { display: block; font-style: normal; color: var(--text); letter-spacing: .06em; }
+
+/* ---------------------------------------------------------------- talents: hero tabs, the numbers bought so far */
+.tl-panel { width: min(1180px, 96vw); }
+.tl-main { display: grid; grid-template-columns: 1fr 250px; gap: 18px; margin-top: 16px; align-items: start; }
+.tl-main .tl-body { margin-top: 0; }
+.tl-stats { padding: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
+.tl-stats h3 { margin-bottom: 6px; padding-bottom: 9px; font-size: 14px; letter-spacing: .3em; text-align: center; color: var(--amber); border-bottom: 1px solid var(--line); }
+.tl-stats div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; padding: 5px 0; font-size: 13px; color: var(--dim); border-bottom: 1px dashed rgba(160, 215, 235, .1); }
+.tl-stats b { font: 600 13px var(--mono); color: var(--text); }
+.tl-stats .up b { color: var(--amber); }
+.tl-stats .chg span { color: var(--text); }
+.tl-stats em { flex-basis: 100%; font: 600 12px var(--mono); font-style: normal; text-align: right; color: var(--cyan); }
+@media (max-width: 900px) { .tl-main { grid-template-columns: 1fr; } .hx-roster { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---------------------------------------------------------------- changing hero during a battle */
+#heropick { position: fixed; inset: 0; z-index: 64; display: flex; align-items: center; justify-content: center; background: rgba(3, 6, 9, .62); backdrop-filter: blur(5px); }
+.hx-panel { width: min(920px, 96vw); padding: 18px 22px; border-top-color: var(--cyan); }
+.hx-panel .tl-head h2 { font-size: 24px; }
+.hx-panel .hx-roster.tabs { margin-top: 10px; }
+.hx-panel .hx-card { margin-top: 10px; padding: 12px 16px; clip-path: none; backdrop-filter: none; }
+.hx-panel .hx-bars { margin-top: 8px; }
+.hx-panel .abil.hx-abil { gap: 3px; margin-top: 10px; }
+.hx-panel .hx-abil li { font-size: 12.5px; line-height: 1.35; }
+.hx-panel .hx-ico { width: 26px; height: 26px; }
+.hx-panel .hx-ico svg { width: 19px; height: 19px; }
+.hx-go { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
+.hx-go .btn { flex: none; }
+#hp-tip { font-size: 12px; line-height: 1.5; color: var(--dim); }
+#death .d-hero { margin-top: 12px; }
+
+/* ---------------------------------------------------------------- HUD: the bar under the health, no magazine */
+#vitals.hot #sh-fill { background: linear-gradient(90deg, #d8641b, var(--amber)); box-shadow: 0 0 8px var(--amber); }
+#ammo.nogun .row, #ammo.nogun .pips, #ammo.nogun .status { visibility: hidden; }
+
+/* ---------------------------------------------------------------- cloak */
+#fx-cloak { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(70, 90, 190, .2) 100%); box-shadow: inset 0 0 150px rgba(120, 150, 255, .4); }
+#fx-cloak.ending { animation: hx-blink .32s steps(2) infinite; }
+@keyframes hx-blink { 50% { opacity: .35; } }
+
+/* ---------------------------------------------------------------- rifle scope: a lens on black; the reticle sways, not the camera */
+#hero-scope { position: absolute; inset: 0; overflow: hidden; color: #06080a; }
+.hs-lens { position: absolute; left: 50%; top: 50%; width: 92vh; height: 92vh; margin: -46vh 0 0 -46vh; border-radius: 50%; box-shadow: 0 0 0 200vmax #000, inset 0 0 8vh 2.5vh rgba(0, 0, 0, .88); will-change: transform; }
+.hs-lens svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 1px rgba(255, 255, 255, .3)); }
+.hs-nums text { font: 15px var(--mono); }
+.hs-read { position: absolute; left: calc(50% + 15vh); top: calc(50% + 22vh); display: flex; flex-direction: column; gap: 2px; color: var(--text); }
+.hs-zoom { font: 700 30px/1 var(--f); letter-spacing: .06em; color: var(--cyan); }
+.hs-range { font: 500 13px var(--mono); letter-spacing: .1em; }
+.hs-breath { position: absolute; left: 50%; bottom: 13vh; width: 190px; margin-left: -95px; color: var(--dim); text-align: center; }
+.hs-breath small { font: 11px var(--mono); letter-spacing: .14em; }
+.hs-breath small kbd { margin: 0 0 0 4px; }
+.hs-breath i { display: block; height: 4px; margin-top: 5px; background: rgba(255, 255, 255, .16); }
+.hs-breath u { display: block; height: 100%; background: var(--text); transform-origin: left; }
+.hs-breath.on { color: var(--text); }
+.hs-breath.on u { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.hs-breath.low u { background: var(--red); }
+.hs-pierce { position: absolute; left: 50%; top: 15vh; transform: translateX(-50%); display: none; padding: 4px 12px; font: 600 12px var(--mono); letter-spacing: .24em; color: #1a0f00; background: var(--amber); text-shadow: none; }
+.hs-pierce.on { display: block; }
+.hs-hint { position: absolute; left: calc(50% - 15vh); top: calc(50% + 24vh); transform: translateX(-100%); font-size: 11px; letter-spacing: .08em; color: var(--dim); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- the drone's camera */
+#hero-drone { position: absolute; inset: 0; box-shadow: inset 0 0 150px rgba(0, 0, 0, .75); }
+#hero-drone::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .1) 0 1px, transparent 1px 3px); }
+.hd-c { position: absolute; width: 46px; height: 46px; border: 2px solid var(--cyan); opacity: .85; }
+.hd-c.tl { left: 5vw; top: 9vh; border-right: 0; border-bottom: 0; } .hd-c.tr { right: 5vw; top: 9vh; border-left: 0; border-bottom: 0; }
+.hd-c.bl { left: 5vw; bottom: 9vh; border-right: 0; border-top: 0; } .hd-c.br { right: 5vw; bottom: 9vh; border-left: 0; border-top: 0; }
+.hd-pip { position: absolute; left: 50%; top: 50%; }
+.hd-pip i { position: absolute; background: var(--cyan); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
+.hd-pip i:first-child { left: -13px; top: -1px; width: 26px; height: 2px; } .hd-pip i:last-child { left: -1px; top: -13px; width: 2px; height: 26px; }
+.hd-top { position: absolute; left: 50%; top: 10vh; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; font: 500 12px var(--mono); letter-spacing: .2em; color: var(--dim); white-space: nowrap; }
+.hd-top b { padding: 2px 6px; color: #fff; background: var(--red); text-shadow: none; animation: hx-blink 1s steps(2) infinite; }
+.hd-bat { position: absolute; left: 50%; bottom: 19vh; width: 280px; margin-left: -140px; display: grid; grid-template-columns: auto 1fr 40px; align-items: center; gap: 10px; font: 12px var(--mono); letter-spacing: .1em; }
+.hd-bat small { color: var(--dim); font-size: 11px; }
+.hd-bat i { height: 6px; background: rgba(255, 255, 255, .16); }
+.hd-bat u { display: block; height: 100%; background: var(--cyan); transform-origin: left; }
+.hd-bat em { font-style: normal; text-align: right; }
+#hero-drone.low .hd-bat u { background: var(--red); }
+#hero-drone.low .hd-bat em { color: var(--red); }
+.hd-data { position: absolute; left: 50%; bottom: 15vh; transform: translateX(-50%); display: flex; gap: 24px; font: 12px var(--mono); letter-spacing: .1em; color: var(--dim); white-space: nowrap; }
+.hd-keys { position: absolute; left: 50%; bottom: 10vh; transform: translateX(-50%); font-size: 12px; letter-spacing: .08em; color: var(--dim); white-space: nowrap; }
+.hd-keys kbd { margin-left: 12px; }

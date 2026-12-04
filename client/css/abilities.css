@@ -1,0 +1,66 @@
+/* NOVA FRONT — ability bar (js/ui/abilities.js): the hero's abilities, docked to the left of the ammo readout (bottom right).
+   Uses the colour / font variables declared in ui.css. One .ab-slot per ability; its state class says what it is doing:
+   ready · wait (cooling down / no charge) · active · short (not enough of its resource) · blocked · recast. */
+#abilities { position: absolute; left: auto; right: calc(22px + var(--dock, 176px) + 30px); bottom: 30px; transform: none; display: flex; align-items: flex-end; gap: 10px; --s: 60px; }
+#abilities::after { content: ''; position: absolute; right: -16px; bottom: 0; width: 1px; height: calc(var(--s) + 26px); background: linear-gradient(transparent, var(--line-2) 22%, var(--line-2) 78%, transparent); }
+#abilities:empty::after { display: none; }
+
+.ab-slot { display: flex; flex-direction: column; align-items: center; text-shadow: none; --c: rgba(230, 241, 245, .4); --edge: rgba(160, 215, 235, .38); --fill: rgba(79, 227, 255, .4); --p: 0%; }
+.ab-slot.big { --s: 72px; }
+.ab-slot.off { display: none; }
+
+/* the tile: a notched plate. ::before is the rim (it fills clockwise while the cooldown runs), .ab-face the plate inside it */
+.ab-tile { position: relative; width: var(--s); height: var(--s); --cut: calc(var(--s) * .2); }
+.ab-tile::before { content: ''; position: absolute; inset: 0; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); background: conic-gradient(var(--cyan) calc(100% - var(--p)), var(--edge) 0); }
+.ab-face { position: absolute; inset: 2px; --ci: calc(var(--cut) - 1.2px); clip-path: polygon(0 0, calc(100% - var(--ci)) 0, 100% var(--ci), 100% 100%, var(--ci) 100%, 0 calc(100% - var(--ci))); background: rgba(8, 14, 20, .8); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.ab-ico { position: relative; width: 58%; height: 58%; color: var(--c); transition: color .12s, transform .12s; }
+/* resource the ability runs on: fill rising behind the icon, with a tick where one use becomes affordable */
+.ab-meter { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, var(--fill), transparent 240%); box-shadow: 0 -1px 0 var(--c); transition: opacity .35s; }
+.ab-slot.full:not(.active) .ab-meter { opacity: 0; }      /* topped up and idle: nothing to report */
+.ab-need { position: absolute; left: 0; right: 0; height: 2px; margin-bottom: -1px; background: linear-gradient(90deg, #fff 0 16%, transparent 16% 84%, #fff 84%); display: none; }
+/* cooldown: the dark part is what is left, cleared clockwise from 12 o'clock */
+.ab-cd { position: absolute; inset: 0; background: conic-gradient(transparent calc(100% - var(--p)), rgba(3, 6, 9, .74) 0); display: none; }
+/* time left of the active / armed window */
+.ab-time { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(0, 0, 0, .55); display: none; }
+.ab-time u { display: block; height: 100%; width: 100%; transform-origin: left; background: var(--c); }
+.ab-strike { position: absolute; left: 50%; top: 50%; width: 120%; height: 2px; margin: -1px 0 0 -60%; transform: rotate(-45deg); background: var(--red); box-shadow: 0 0 0 1px rgba(5, 8, 11, .7); display: none; }
+.ab-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.ab-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 calc(var(--s) * .42)/1 var(--f); letter-spacing: .01em; color: var(--text); text-shadow: 0 0 3px #000, 0 1px 5px rgba(0, 0, 0, .9); }
+.ab-num.pct { font-size: calc(var(--s) * .27); }
+.ab-ring { position: absolute; inset: -2px; border: 2px solid var(--cyan); opacity: 0; pointer-events: none; }
+
+/* stored uses: one pip each; the pip being recharged fills from the left */
+.ab-pips { display: flex; gap: 4px; width: calc(var(--s) - 8px); height: 7px; margin-bottom: 6px; }
+.ab-pips:empty { display: none; }
+.ab-pips i { position: relative; flex: 1; transform: skewX(-20deg); background: rgba(5, 8, 11, .7); box-shadow: 0 0 0 1px rgba(160, 215, 235, .4); overflow: hidden; }
+.ab-pips u { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: left; transform: scaleX(0); background: rgba(160, 215, 235, .55); }
+.ab-pips i.on { box-shadow: 0 0 0 1px var(--cyan), 0 0 7px rgba(79, 227, 255, .7); }
+.ab-pips i.on u { transform: none; background: var(--cyan); }
+
+.ab-key { margin: 6px 0 0; min-width: 22px; padding: 3px 6px 2px; font: 600 11px/1 var(--mono); letter-spacing: .04em; color: var(--dim); border-color: var(--line); background: rgba(5, 8, 11, .6); transition: color .12s, border-color .12s; }
+
+/* ---- states */
+.ab-slot.ready { --c: var(--cyan); --edge: var(--cyan); }
+.ab-slot.ready .ab-tile { filter: drop-shadow(0 0 6px rgba(79, 227, 255, .42)); }
+.ab-slot.ready .ab-key, .ab-slot.active .ab-key { color: var(--text); border-color: var(--line-2); }
+.ab-slot.wait .ab-cd { display: block; }
+.ab-slot.wait .ab-ico { opacity: .7; }
+.ab-slot.active { --c: #fff; --edge: #fff; --fill: rgba(255, 255, 255, .42); }
+.ab-slot.active .ab-tile { filter: drop-shadow(0 0 9px rgba(79, 227, 255, .85)); }
+.ab-slot.active .ab-face { background: linear-gradient(180deg, rgba(79, 227, 255, .5), rgba(26, 169, 204, .42)); }
+.ab-slot.active .ab-ico { transform: scale(1.08); }
+.ab-slot.short { --c: rgba(255, 179, 71, .55); --edge: rgba(255, 179, 71, .5); --fill: rgba(255, 179, 71, .42); }
+.ab-slot.short .ab-num { color: var(--amber); }
+.ab-slot.blocked { --c: rgba(255, 84, 70, .7); --edge: rgba(255, 84, 70, .75); --fill: rgba(255, 84, 70, .42); }
+.ab-slot.blocked .ab-num { color: #ff8d82; }
+.ab-slot.blocked .ab-key { color: #ffb3ab; border-color: rgba(255, 84, 70, .5); }
+.ab-slot.blocked.strike .ab-strike { display: block; }
+.ab-slot.recast { --c: var(--amber); --edge: var(--amber); --fill: rgba(255, 179, 71, .3); }
+.ab-slot.recast .ab-tile { animation: ab-recast .7s ease-in-out infinite; }
+.ab-slot.recast .ab-key { color: #05080b; background: var(--amber); border-color: var(--amber); }
+@keyframes ab-recast { 0%, 100% { filter: drop-shadow(0 0 4px rgba(255, 179, 71, .5)); } 50% { filter: drop-shadow(0 0 12px rgba(255, 179, 71, 1)); } }
+.ab-slot.timed .ab-time, .ab-slot.metered.needs:not(.active) .ab-need { display: block; }
+.ab-slot.numbered .ab-ico { opacity: .32; }
+.ab-slot.deny { --edge: var(--red); }
+
+@media (max-width: 900px) { #abilities { --s: 46px; gap: 7px; right: calc(22px + var(--dock, 140px) + 22px); } #abilities::after { right: -12px; } .ab-slot.big { --s: 54px; } }

@@ -1,0 +1,19 @@
+# 玩家存档（服务器运行时自动生成）
+data/
+
+# 原始素材下载包（体积大，个别文件超过 GitHub 100 MB 上限；游戏运行只用 client/assets 里处理好的版本）
+download/
+
+# Claude 产出的截图、备份和检测工具
+Claude outputs/
+
+# 依赖、密钥、日志、系统文件
+node_modules/
+.env
+.env.*
+*.pem
+*.key
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>异能前线 NOVA FRONT</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cpath d=%27M16 2l12 5v9c0 7-5 12-12 15C9 28 4 23 4 16V7z%27 fill=%27%234fe3ff%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/ui.css">
+<link rel="stylesheet" href="/css/feedback.css">
+<link rel="stylesheet" href="/css/abilities.css">
+<link rel="stylesheet" href="/css/heroes.css">
+<script type="importmap">
+{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="view" tabindex="0"></canvas>
+
+<!-- ======================================================= in-game HUD -->
+<div id="hud" class="hidden">
+  <div id="fx-damage"></div><div id="fx-shield"></div><div id="fx-scope"></div>
+  <div id="markers"></div>
+
+  <div id="topbar">
+    <div id="compass"><div id="compass-tape"></div><i class="needle"></i><b id="compass-deg">000</b></div>
+    <div id="scoreline">
+      <span class="team t0"><i></i><em id="kills0">0</em></span>
+      <span class="mid"><b id="room-code">----</b><small id="room-pop">1/20</small></span>
+      <span class="team t1"><em id="kills1">0</em><i></i></span>
+    </div>
+  </div>
+
+  <div id="minimap-wrap"><canvas id="minimap" width="220" height="220"></canvas><span class="corner tl"></span><span class="corner br"></span><small id="grid-ref">SECTOR —</small></div>
+  <div id="feed"></div>
+
+  <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+  <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+  <div id="tank-reticle"><i class="ring"></i><i class="h"></i><i class="v"></i></div>
+  <div id="prompt"><kbd id="prompt-key">G</kbd><span id="prompt-text"></span></div>
+  <div id="banner"><b id="banner-main"></b><small id="banner-sub"></small></div>
+
+  <div id="vitals">
+    <div class="hero-line"><b id="hero-name">先锋</b><span id="hero-lv">LV 1</span><span id="callsign"></span></div>
+    <div class="bar hp"><i id="hp-fill"></i><i id="hp-ghost"></i><span id="hp-num">250</span></div>
+    <div class="bar sh"><i id="sh-fill"></i><span>护盾能量</span></div>
+  </div>
+
+  <div id="abilities"></div>   <!-- slots are built by js/ui/abilities.js from HEROES[hero].abilities -->
+
+  <div id="ammo">
+    <div class="status" id="ammo-status"></div>
+    <div class="row"><b id="ammo-n">30</b><span id="ammo-max">/ 30</span></div>
+    <div class="pips" id="ammo-pips"></div>
+    <div class="wname" id="weapon-name">AR-7 突击步枪</div>
+  </div>
+
+  <div id="tank-hud" class="hidden">
+    <div class="tk-title">主战坦克 <b>T-HAMMER</b></div>
+    <div class="bar armor"><i id="tank-hp"></i><span>装甲</span></div>
+    <div class="bar reload"><i id="tank-reload"></i><span id="tank-reload-t">主炮就绪</span></div>
+    <div class="tk-keys"><kbd>LMB</kbd>主炮 <kbd>RMB</kbd>机枪 <kbd>SHIFT</kbd>瞄准镜 <kbd>G</kbd>离开</div>
+    <svg id="tank-dial" viewBox="-40 -40 80 80"><rect x="-11" y="-20" width="22" height="40" rx="3" class="hull"/><g id="tank-dial-turret"><circle r="8" class="tur"/><rect x="-1.6" y="-32" width="3.2" height="26" class="tur"/></g></svg>
+  </div>
+
+  <div id="xpbar"><i id="xp-fill"></i><span id="xp-text"></span></div>
+  <div id="netstat"></div>
+  <div id="depot"><div class="dp-h"><b>坦克补给站</b><span>TANK DEPOT</span></div><div id="depot-rows"></div></div>
+</div>
+
+<div id="death" class="hidden"><div class="d-k">作战单位失去信号</div><h2>阵亡</h2><p id="death-by"></p><div class="d-timer"><i id="death-fill"></i></div><small>正在军营重新部署 <b id="death-sec">5</b></small><small class="d-hero"><kbd>H</kbd>更换角色（下次部署时生效）</small></div>
+
+<div id="scoreboard" class="hidden"><div class="sb-head"><b>战场态势</b><span id="sb-room"></span></div><div class="sb-cols"><div class="sb-team t0"><h3><i></i>苍穹联军 AEGIS <em id="sb-k0">0</em></h3><table id="sb-t0"></table></div><div class="sb-team t1"><h3><i></i>赤焰军团 CRIMSON <em id="sb-k1">0</em></h3><table id="sb-t1"></table></div></div><small>每方另有 20 名系统控制的突击步兵持续参战</small></div>
+
+<!-- ======================================================= lobby -->
+<div id="lobby" class="hidden">
+  <div class="lb-veil"></div>
+  <header><div class="logo"><span class="mark"></span><div><h1>异能前线</h1><small>NOVA FRONT // 永不停火的实时战场</small></div></div><div class="hdr-right"><span id="srv-status" class="pill">连接中…</span><button class="btn ghost" id="btn-settings">设置</button></div></header>
+  <main>
+    <section class="deploy">
+      <div class="sec-k">01 // 身份</div>
+      <label class="field"><span>呼号</span><input id="in-name" maxlength="14" placeholder="输入你的呼号" autocomplete="off" spellcheck="false"></label>
+      <div class="sec-k">02 // 战场</div>
+      <div class="maps" id="map-pick"></div>
+      <div class="sec-k">03 // 部署</div>
+      <button class="btn primary big" id="btn-quick"><b>随机匹配</b><small>加入人数最多的未满战场</small></button>
+      <div class="join-row"><label class="field"><span>房间号</span><input id="in-room" maxlength="8" placeholder="如 ALPHA" autocomplete="off" spellcheck="false"></label><button class="btn" id="btn-join">加入 / 创建</button></div>
+      <div class="rooms"><div class="rooms-h"><span>进行中的战场</span><button class="link" id="btn-refresh">刷新</button></div><div id="room-list"><p class="empty">暂无战场 — 点击随机匹配开启第一个</p></div></div>
+      <p id="lobby-msg"></p>
+    </section>
+    <section class="hero">
+      <div class="sec-k">04 // 选择异能士兵</div>
+      <div class="hx-roster" id="lb-roster"></div>          <!-- the six heroes; the selected one's card below (js/ui/heroselect.js) -->
+      <div class="hero-card hx-card" id="lb-hero"></div>
+      <div class="keys" id="lb-keys"></div>
+      <p class="keys-note">改键在右上角 <b>设置 → 按键</b> 中。</p>
+    </section>
+  </main>
+</div>
+
+<!-- ======================================================= overlays -->
+<div id="pause" class="hidden"><div class="card"><div class="sec-k">战术暂停 // 战场仍在继续</div><h2>已暂停</h2><button class="btn primary" id="btn-resume">返回战场</button><button class="btn" id="btn-p-hero">更换角色</button><button class="btn" id="btn-p-talents">天赋树</button><button class="btn" id="btn-p-settings">设置</button><button class="btn" id="btn-p-fs">进入全屏</button><button class="btn danger" id="btn-leave">撤离战场</button></div></div>
+
+<div id="talents" class="hidden"><div class="tl-panel"><div class="tl-head"><div><div class="sec-k" id="tl-kicker">天赋矩阵</div><h2>天赋树</h2></div><div class="tl-pts"><b id="tl-points">0</b><small>可用技能点</small></div><button class="btn ghost" id="btn-respec">重置</button><button class="btn" id="btn-tl-close">关闭</button></div><div class="hx-roster tabs" id="tl-tabs"></div><div class="tl-main"><div class="tl-body" id="tl-body"></div><aside class="tl-stats" id="tl-stats"></aside></div><p class="tl-tip" id="tl-tip">每个角色单独升级：用哪个角色击杀，哪个角色获得经验和技能点。悬停查看学习后的数值变化，点击学习。战场内外都可以加点。</p></div></div>
+
+<div id="heropick" class="hidden"><div class="tl-panel hx-panel"><div class="tl-head"><div><div class="sec-k">战场内更换角色</div><h2>更换角色</h2></div><button class="btn" id="btn-hp-close">关闭</button></div><div class="hx-roster tabs" id="hp-roster"></div><div class="hero-card hx-card" id="hp-hero"></div><div class="hx-go"><button class="btn primary" id="btn-hp-go">更换</button><span id="hp-tip"></span></div></div></div>
+
+<div id="settings" class="hidden"><div class="card wide set-card"><div class="sec-k">系统设置</div><h2>设置</h2>
+  <div class="tabs" id="set-tabs"><button data-tab="general" class="on">常规</button><button data-tab="keys">按键</button></div>
+  <div class="tab" id="tab-general">
+  <div class="set-row"><label>画质</label><div class="seg" id="set-quality"><button data-v="low">流畅</button><button data-v="medium">均衡</button><button data-v="high">高</button><button data-v="ultra">极致</button></div></div>
+  <div class="set-row"><label>鼠标灵敏度</label><input type="range" id="set-sens" min="0.2" max="3" step="0.05"><output id="out-sens"></output></div>
+  <div class="set-row"><label>视野 FOV</label><input type="range" id="set-fov" min="60" max="100" step="1"><output id="out-fov"></output></div>
+  <div class="set-row"><label>主音量</label><input type="range" id="set-vol" min="0" max="1" step="0.02"><output id="out-vol"></output></div>
+  <div class="set-row"><label>反转 Y 轴</label><div class="seg" id="set-invert"><button data-v="0">关</button><button data-v="1">开</button></div></div>
+  <div class="set-row"><label>部署时全屏</label><div class="seg" id="set-fs"><button data-v="1">开</button><button data-v="0">关</button></div></div>
+  <p class="hint">画质更改会在下次进入页面时完全生效（阴影、植被密度、后处理）。</p>
+  <p class="hint">全屏时浏览器会把 Ctrl+W 等快捷键交给游戏，可以用 Ctrl 下蹲；窗口模式下 Ctrl+W 会直接关闭标签页，所以只能用 C 下蹲。全屏中按 Esc 暂停，长按 Esc 或按 F11 退出全屏。</p>
+  <p class="hint" id="set-gpu"></p>
+  </div>
+  <div class="tab hidden" id="tab-keys">
+    <p class="hint" id="key-hint">点击右侧按键后按下新的键即可修改；与其他动作冲突时两者互换。<kbd>Esc</kbd> 取消。Ctrl / Alt / F 功能键不能绑定。</p>
+    <div class="keygrid" id="key-list"></div>
+    <div class="sec-k" style="margin-top:6px">固定按键</div>
+    <div class="keyfixed">
+      <span><kbd>鼠标移动</kbd>视角</span><span><kbd>左键</kbd>开火 / 坦克主炮</span><span><kbd>右键</kbd>瞄准 / 坦克机枪</span><span><kbd>Esc</kbd>暂停与设置</span><span><kbd>F11</kbd>全屏</span><span><kbd>Ctrl</kbd>蹲伏（仅全屏）</span>
+      <span><kbd>前后左右</kbd>坦克：驾驶</span><span><kbd>冲刺键</kbd>坦克：瞄准镜</span><span><kbd>滚轮</kbd>坦克：变焦</span>
+    </div>
+    <div class="key-actions"><button class="btn ghost" id="btn-key-reset">恢复默认按键</button></div>
+  </div>
+  <button class="btn primary" id="btn-set-close">完成</button></div></div>
+
+<div id="boot"><div class="boot-logo"><span class="mark"></span><h1>异能前线</h1><small>NOVA FRONT</small></div><div class="boot-bar"><i id="boot-fill"></i></div><p id="boot-msg">初始化…</p></div>
+<div id="tip"></div>
+<div id="gpu-lost" class="hidden"><div class="card"><div class="sec-k">图形设备 // 已重置</div><h2>画面已中断</h2><p id="gpu-msg">显卡驱动或显存出现问题，浏览器收回了图形设备。正在尝试恢复…</p><button class="btn primary" id="btn-gpu-reload">重新加载</button><button class="btn" id="btn-gpu-lower">降低画质并重新加载</button></div></div>
+<div id="fatal" class="hidden"></div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
