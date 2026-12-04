@@ -1,0 +1,44 @@
+/* The lobby's backdrop — key art per battlefield, animated by js/ui/backdrop.js — and the screen shown while a battlefield
+   is being built (main.js loadWorld). Loaded after ui.css. */
+#lobby > #lobby-bg { position: fixed; inset: 0; overflow: hidden; background: #05080b; pointer-events: none; }
+.lbg-still { position: absolute; inset: 0; background-size: cover; background-repeat: no-repeat; opacity: 0; transition: opacity .55s ease; }
+.lbg-still.on { opacity: 1; }
+.lbg-gl { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
+.lbg-gl.on { opacity: 1; }
+/* the menu side is kept dark, the picture is left alone on the right */
+.lbg-veil { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 8, 12, .78) 0%, rgba(4, 8, 12, .5) 34%, rgba(4, 8, 12, .12) 68%, rgba(4, 8, 12, 0) 100%), linear-gradient(0deg, rgba(4, 8, 12, .62), rgba(4, 8, 12, 0) 30%), linear-gradient(180deg, rgba(4, 8, 12, .5), rgba(4, 8, 12, 0) 18%); }
+
+/* which battlefield the picture shows: bottom right, out of the way of the panels */
+#lobby > #lobby-cap { position: fixed; right: clamp(18px, 3vw, 54px); bottom: clamp(18px, 4vh, 40px); text-align: right; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-shadow: 0 2px 14px rgba(0, 0, 0, .85); opacity: 0; }
+#lobby > #lobby-cap.on { animation: lbg-cap .7s ease .12s both; }
+#lobby-cap small { font: 500 11px var(--mono); letter-spacing: .34em; color: var(--cyan); }
+#lobby-cap b { font: 700 clamp(30px, 3.4vw, 54px) var(--f); letter-spacing: .12em; line-height: 1.05; color: #fff; }
+#lobby-cap span { font: 500 12px var(--mono); letter-spacing: .16em; color: rgba(255, 255, 255, .72); border-top: 1px solid rgba(79, 227, 255, .5); padding-top: 7px; margin-top: 3px; }
+@keyframes lbg-cap { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 1559px) { #lobby > #lobby-cap { display: none; } }      /* no room beside the hero card */
+@media (prefers-reduced-motion: reduce) { #lobby > #lobby-cap.on { animation-duration: .01s; } }
+
+/* battlefield picker: each card carries its picture */
+.maps .map { position: relative; min-height: 92px; justify-content: flex-end; overflow: hidden; background: #070b0f; isolation: isolate; }
+.maps .map::before { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--thumb, none) 62% 50% / cover no-repeat; filter: saturate(.55) brightness(.62); transition: filter .25s, transform .4s; }
+.maps .map::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(5, 8, 11, .94) 0%, rgba(5, 8, 11, .55) 48%, rgba(5, 8, 11, .1) 100%); }
+.maps .map:hover::before { filter: saturate(.85) brightness(.8); }
+.maps .map.on { background: #070b0f; box-shadow: inset 3px 0 0 var(--cyan), 0 0 0 1px var(--cyan), 0 0 18px rgba(79, 227, 255, .22); }
+.maps .map.on::before { filter: none; }
+.maps .map b, .maps .map small { text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
+.maps .map.on small { color: var(--text); }
+@media (max-height: 820px) { .maps .map { min-height: 64px; } }      /* small screens: the picker keeps its old height */
+
+/* ---- entering a battlefield: the boot screen again, over that battlefield's picture */
+#boot .boot-art { position: absolute; inset: 0; background: #05080b 62% 50% / cover no-repeat; opacity: 0; transition: opacity .25s; }
+#boot .boot-art::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(5, 8, 11, .62), rgba(5, 8, 11, .9) 72%); }
+#boot > :not(.boot-art) { position: relative; }
+#boot.enter { transition: opacity .3s; }
+#boot.enter .boot-art { opacity: 1; }
+#boot-dest { display: none; flex-direction: column; align-items: center; gap: 6px; margin-top: -6px; }
+#boot.enter #boot-dest { display: flex; }
+#boot-dest small { font: 500 11px var(--mono); letter-spacing: .34em; color: var(--cyan); }
+#boot-dest b { font: 700 30px var(--f); letter-spacing: .16em; }
+#boot-go { width: auto; min-width: 300px; align-items: center; text-align: center; padding: 16px 34px; }
+#boot-go.hidden { display: none; }
+#boot.ready .boot-bar, #boot.ready #boot-msg { visibility: hidden; }

@@ -12,6 +12,7 @@ import { HEROES, TALENTS, BRANCH_NAMES, WEAPONS, xpForLevel, talentBlocked, MAX_
 import { HERO_ORDER, STAT_ROWS } from '/shared/heroes.js';
 import { abilityIcon } from './abilities.js';
 import { settings, saveSettings, keyLabel, boundTo } from '../settings.js';
+import { initLobbyFit } from './lobbyfit.js';
 
 const $ = (id) => document.getElementById(id);
 const BLANK = (id) => ({ hero: id, xp: 0, level: 1, next: xpForLevel(1), talents: {}, points: 0, kills: 0 });
@@ -47,6 +48,8 @@ export class HeroMenus {
     this.keysChanged(true);
     game.lobbyHero = this.sel;
     this.renderLobby(); this.refresh();
+    // the lobby is laid out for the hero with the longest card, so picking another one never moves the layout (ui/lobbyfit.js)
+    initLobbyFit((probe) => { for (const id of HERO_ORDER) { $('lb-hero').innerHTML = this.lobbyCard(id); if (probe() === false) break; } $('lb-hero').innerHTML = this.lobbyCard(this.sel); });
   }
 
   /** the key bindings changed (or first draw): print the key hints again */
@@ -65,7 +68,7 @@ export class HeroMenus {
   rosterHtml(sel, playing) {
     return HERO_ORDER.map((id) => {
       const h = HEROES[id], p = this.of(id);
-      return `<button class="hx-chip${id === sel ? ' on' : ''}${id === playing ? ' cur' : ''}" data-hero="${id}">${abilityIcon(h.emblem, 'hx-em')}<b>${h.name}</b><small>${h.role}</small><em>LV ${p.level}</em>${p.points > 0 ? `<i class="hx-pts">${p.points}</i>` : ''}</button>`;
+      return `<button class="hx-chip${id === sel ? ' on' : ''}${id === playing ? ' cur' : ''}" data-hero="${id}">${abilityIcon(h.emblem, 'hx-em')}<b>${h.name}</b><small>${h.role}</small><em>LV ${p.level}</em>${p.points > 0 ? `<i class="hx-pts">${p.points}</i>` : ''}${id === playing ? '<i class="hx-cur">使用中</i>' : ''}</button>`;
     }).join('');
   }
   cardHtml(id, o = {}) {
@@ -89,8 +92,9 @@ export class HeroMenus {
   }
   renderLobby() {
     $('lb-roster').innerHTML = this.rosterHtml(this.sel);
-    $('lb-hero').innerHTML = this.cardHtml(this.sel, { note: '每个角色单独升级，各有一棵天赋树；战场外也可以加点' });
+    $('lb-hero').innerHTML = this.lobbyCard(this.sel);
   }
+  lobbyCard(id) { return this.cardHtml(id, { note: '每个角色单独升级，各有一棵天赋树；战场外也可以加点' }); }
 
   // ------------------------------------------------------------------ changing hero during a battle
   get pickOpen() { return !$('heropick').classList.contains('hidden'); }
@@ -138,6 +142,7 @@ export class HeroMenus {
         });
         el.addEventListener('mouseleave', () => this._stats(null));
         el.addEventListener('click', () => this.learn(node, blocked));
+        if (col.querySelector('.tl-node')) col.appendChild(Object.assign(document.createElement('i'), { className: 'tl-link' }));
         col.appendChild(el);
       }
       body.appendChild(col);

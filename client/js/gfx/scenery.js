@@ -458,17 +458,12 @@ export function createScenery(world, T, gfx) {
     }
     instM(new THREE.CylinderGeometry(0.045, 0.055, 4.1, 6).translate(0, 2.05, 0), std(T.bark, { color: 0x6a5c4a }), poles);
   }
-  // radio masts and road signs
+  // radio masts (the road sign at each camp's gate, world.props.sign, is deliberately not drawn any more)
   {
     const parts = [], h = 19;
     for (let i = 0; i < 3; i++) { const a = i * 2.094, x = Math.cos(a) * 0.36, z = Math.sin(a) * 0.36; parts.push(new THREE.CylinderGeometry(0.035, 0.035, h, 5).translate(x, h / 2, z)); for (let y = 0.8; y < h; y += 1.5) { const b = a + 2.094, x2 = Math.cos(b) * 0.36, z2 = Math.sin(b) * 0.36; parts.push(B(0.03, 0.03, 0.63, 0, 0, 0).rotateY(-Math.atan2(z2 - z, x2 - x) + Math.PI / 2).translate((x + x2) / 2, y, (z + z2) / 2)); parts.push(B(0.025, 0.025, 1.63, 0, 0, 0).rotateX(1.18).rotateY(-Math.atan2(z2 - z, x2 - x) + Math.PI / 2).translate((x + x2) / 2, y + 0.75, (z + z2) / 2)); } }
     parts.push(new THREE.CylinderGeometry(0.012, 0.02, 4, 5).translate(0, h + 2, 0), B(1.2, 0.04, 0.04, 0, h - 0.6, 0), B(0.04, 0.04, 1.2, 0, h - 1.4, 0));
     inst(mg(parts), M.metalDark, world.props.mast, null, false);
-    const board = (txt, flip) => cvTex(256, 64, (g, w, hh) => { g.fillStyle = '#d9d2bd'; g.fillRect(0, 0, w, hh); g.fillStyle = '#1d1c19'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, hh / 2 + 2); g.strokeStyle = '#1d1c19'; g.lineWidth = 4; g.strokeRect(3, 3, w - 6, hh - 6); });
-    const signs = world.props.sign, bm1 = new THREE.MeshStandardMaterial({ map: board('前线  FRONT ▶'), roughness: 0.9 }), bm2 = new THREE.MeshStandardMaterial({ map: board('◀ 补给  DEPOT'), roughness: 0.9 });
-    for (const t of [bm1.map, bm2.map]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    inst(B(0.1, 2.3, 0.1, 0, 1.15, 0), woodGrey, signs);
-    inst(B(1.15, 0.28, 0.035, 0.35, 2.0, 0.07), bm1, signs, null, false); inst(B(1.15, 0.28, 0.035, -0.3, 1.64, 0.07), bm2, signs, null, false);
   }
 
   if (lampPosts.length) { const lp = lampPostParts(), lm = lampPostMaterials(M); for (const k in lp) inst(lp[k], lm[k], lampPosts, null, k === 'iron'); }
@@ -538,24 +533,6 @@ export function createScenery(world, T, gfx) {
     });
     const m = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ map: tl, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xc8d2c0 }));
     m.frustumCulled = false; group.add(m); unlit.push(m.material);
-  }
-
-  // name boards of the supply depots, on posts over the blast wall behind the tank bays (readable from the camp and from the bays)
-  for (const it of world.props.depot || []) {
-    const tex = cvTex(512, 152, (g, w, h) => {
-      g.fillStyle = '#20261c'; g.fillRect(0, 0, w, h);
-      g.fillStyle = TEAMS[it.team].color; g.fillRect(0, 0, w, 12); g.fillRect(0, h - 12, w, 12);
-      g.fillStyle = '#cfc8b0'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = 'bold 74px "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", sans-serif'; g.fillText('补给站', w / 2, 62);
-      g.font = 'bold 25px sans-serif'; g.fillText('TANK  DEPOT', w / 2, 116);
-    });
-    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-    const holder = new THREE.Group(), face = new THREE.MeshStandardMaterial({ map: tex, color: 0xa4a4a4, roughness: 0.85 });
-    holder.position.set(it.x, it.y, it.z); holder.rotation.y = it.yaw;
-    const frame = new THREE.Mesh(mg([B(3.5, 1.08, 0.05, 0, 2.66, 0), B(0.1, 1.5, 0.1, -1.45, 2.42, 0), B(0.1, 1.5, 0.1, 1.45, 2.42, 0)]), steelM);
-    frame.castShadow = true; holder.add(frame);
-    for (const back of [0, 1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 0.96), face); f.position.set(0, 2.66, back ? 0.03 : -0.03); f.rotation.y = back ? 0 : Math.PI; holder.add(f); }
-    group.add(holder);
   }
 
   // ---- flooded shell craters: murky standing water that mirrors the sky

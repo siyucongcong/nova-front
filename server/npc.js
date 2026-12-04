@@ -3,6 +3,7 @@
 // Movement runs on the navigation grid (nav.js): NPCs advance along their lane through the village, and on the way some of
 // them break off to take a window in a house, climb the bell tower, hold the inn balcony or go under the square through the
 // tunnel. They vault low walls and window sills, shoot shut doors open, chase a lost target into buildings and fight from cover.
+// Held up by someone at middle range, one in three of them breaks off and goes round by the side lanes to come out beside him.
 // They only notice what is in front of them (a wide cone, plus whatever is very close or shooting nearby), and a soldier shot
 // from behind flinches and turns before he can answer.
 import { NPC, WINDOW_HP } from '../shared/config.js';
@@ -59,6 +60,8 @@ function buildPois(w, nav) {
   };
   const linked = new Set(); for (const k of nav.edges.eWin) if (k >= 0) linked.add(k);
   for (const g of w.windows) if (linked.has(g.i)) add('window', g.x - g.nx * 0.85, g.z - g.nz * 0.85, w.groundAt(g.x - g.nx * 0.85, g.z - g.nz * 0.85, g.y - g.h / 2 + 0.2, 0.3), g.nx, g.nz);
+  // the Bund's lilong: the crossings, yards and blind alleys from which a lane can be watched (world.posts, shared/lilong.js)
+  for (const p of w.posts || []) add('corner', p.x, p.z, w.groundAt(p.x, p.z, YV + 1, 0.6), p.fx, p.fz);
   if (w.map && w.map !== 'village') return pois;      // the hand-placed spots below belong to the village
   // bell tower: the belfry floor, looking out of three of the arches
   const TX = -9.2, TZ = -29.5, TY = YV + 12.1;
@@ -106,7 +109,13 @@ function followPath(room, n, dt) {
   const dx = q.x - n.x, dz = q.z - n.z, dist = Math.hypot(dx, dz);
   const last = p.i === p.wps.length - 1, next = p.wps[p.i + 1];
   const tol = last || (next && next.type !== EDGE.WALK) || (next && Math.abs(next.y - q.y) > 0.4) ? 0.35 : q.door >= 0 ? 0.6 : 0.8;
-  if (dist < tol && Math.abs(q.y - n.y) < 1.2) { p.i++; ai.prog = now; return followPath(room, n, dt); }
+  if (dist < tol && Math.abs(q.y - n.y) < 1.2) {
+    // Cutting the corner is fine in the open. Between walls the next leg must be clear from where he stands — or he
+    // turns too soon and runs into the corner of the house (the lilong is all corners).
+    let cut = true;
+    if (dist > 0.35 && next && next.type === EDGE.WALK) { const nav = room.nav, a = nav.nearest(n.x, n.z, n.y, 0.8), b = nav.nearest(next.x, next.z, next.y, 0.8); cut = a >= 0 && b >= 0 && nav.straight(a, b); }
+    if (cut) { p.i++; ai.prog = now; return followPath(room, n, dt); }
+  }
   return [dx / dist, dz / dist];
 }
 
@@ -226,7 +235,7 @@ function think(room, n) {
       ai.reactUntil = now + 0.3 + Math.random() * 0.45 + d / 220;
       ai.stance = d < 40 ? (Math.random() < 0.6 ? 1 : 0) : 0;
       ai.burst = 0; ai.nextBurst = 0;
-      ai.alert = null;
+      ai.alert = null; ai.engT = now;
     } else if (ai.target && alive(room, ai.target)) {
       const t = ai.target; ai.lastSeen = { x: t.x, y: t.y, z: t.z, t: now, e: t };
     }
@@ -419,6 +428,78 @@ function findCover_(room, n, th, forward) {
   return best;
 }
 
+// ------------------------------------------------------------------ going round
+// An NPC trading shots at middle range may break off and go round: a path to a spot beside or behind the enemy that keeps
+// out of the lane of fire between the two of them — by the side lanes, through a house, round the block. He runs it
+// without shooting and looks for his man again where he comes out. Never more than a third of a team at once.
+const FLANK_MIN = 14, FLANK_MAX = 60;
+function tryFlank(room, n, e) {
+  const nav = room.nav, w = room.world, ai = n.ai, now = room.time;
+  ai.flankCd = now + 4 + Math.random() * 5;                 // when to think about it again
+  if (room.navBudget <= 0 || Math.random() > 0.7) return false;
+  const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz);
+  if (d < FLANK_MIN || d > FLANK_MAX || Math.abs(e.y - n.y) > 3) return false;
+  let busy = 0, mates = 0;
+  for (const o of room.npcs) if (o.alive && o.team === n.team) { mates++; if (o.ai.mode === 'flank') busy++; }
+  if (busy >= Math.max(1, Math.floor(mates / 3))) return false;
+  const ux = dx / d, uz = dz / d, s = nav.nearest(n.x, n.z, n.y);
+  if (s < 0) return false;
+  // where to come out: beside him or behind him, on either hand — best where he cannot see it from where he stands
+  const side = Math.random() < 0.5 ? 1 : -1, cands = [];
+  for (const sg of [side, -side]) for (const [f, l] of [[4, 9], [0, 11], [8, 6]]) {
+    const t = nav.nearest(e.x + ux * f - uz * sg * l, e.z + uz * f + ux * sg * l, e.y, 2.5);
+    if (t < 0 || nav.comp[t] !== nav.comp[s] || Math.abs(nav.nodeY[t] - e.y) > 1.5) continue;
+    const tx = nav.nodeX(t), tz = nav.nodeZ(t);
+    if (Math.hypot(tx - e.x, tz - e.z) < 5) continue;
+    cands.push([w.los(e.x, e.y + 1.5, e.z, tx, nav.nodeY[t] + 1.2, tz) ? 1 : 0, t]);
+  }
+  if (!cands.length) return false;
+  cands.sort((a, b) => a[0] - b[0]);
+  const t = cands[0][1];
+  // the ground between the two of us costs dear (a corridor that widens towards him)
+  const avoid = (j) => {
+    const px = nav.nodeX(j) - n.x, pz = nav.nodeZ(j) - n.z, a = px * ux + pz * uz;
+    if (a < 3 || a > d + 6) return 0;
+    const off = Math.abs(pz * ux - px * uz), wd = 9 + a * 0.15;
+    return off < wd ? 0.8 + 2.4 * (1 - off / wd) : 0;
+  };
+  room.navBudget--;
+  const doors = w.doors, t0 = performance.now();
+  const path = nav.search(s, t, { maxExpand: 12000, doorCost: (i) => (doors[i].broken ? 0 : 3), avoid });
+  const ms = performance.now() - t0; npcStats.searchMs += ms; npcStats.paths++; npcStats.maxSearch = Math.max(npcStats.maxSearch || 0, ms);
+  if (!path) return false;
+  // worth it only if it is not a march and most of it is out of his sight (houses between: on open ground there is no going round)
+  let len = 0, wide = 0, seen = 0, looks = 0;
+  for (let i = 1; i < path.length; i++) {
+    const x = nav.nodeX(path[i]), z = nav.nodeZ(path[i]);
+    len += Math.hypot(x - nav.nodeX(path[i - 1]), z - nav.nodeZ(path[i - 1]));
+    wide = Math.max(wide, Math.abs((z - n.z) * ux - (x - n.x) * uz));
+    if (i % 8 === 4) { looks++; if (w.los(e.x, e.y + 1.5, e.z, x, nav.nodeY[path[i]] + 1.2, z)) seen++; }
+  }
+  if (wide < 6 || len > d * 3.2 + 30 || len > 140 || seen > looks * 0.45) return false;
+  releasePoi(room, n);
+  ai.cover = null; ai.mode = 'flank';
+  ai.flank = { x: nav.nodeX(t), y: nav.nodeY[t], z: nav.nodeZ(t), e, t0: now, until: now + len / 4 + 8, key: 'flank' + n.id + ':' + ((now * 10) | 0) };
+  ai.path = { wps: nav.toWaypoints(path), i: 0 }; ai.pathKey = ai.flank.key; ai.prog = now;
+  ai.flankCd = now + 20 + Math.random() * 15;
+  npcStats.flank = (npcStats.flank || 0) + 1;
+  if (DBG) console.log('nav: flank', n.id, r1(n.x), r1(n.z), '->', r1(ai.flank.x), r1(ai.flank.z), 'round', e.id, 'at', r1(e.x), r1(e.z), 'len', r1(len), 'direct', r1(d), 'wide', r1(wide), 'seen', seen + '/' + looks);
+  return true;
+}
+// run the way round; null when it is over (he is there, his man is dead, or it has taken too long)
+function flankMove(room, n, dt) {
+  const ai = n.ai, f = ai.flank, now = room.time;
+  if (!f || now > f.until || !alive(room, f.e)) { rejoinLane(room, n); return null; }
+  if (arrived(n, f.x, f.z, 1.6)) {
+    // out on his flank: look for him where he is making his noise
+    ai.flank = null; ai.mode = 'search'; ai.searchUntil = now + 10; ai.path = null; ai.pathKey = null;
+    ai.lastSeen = { x: f.e.x, y: f.e.y, z: f.e.z, t: now, e: f.e };
+    npcStats.flankDone = (npcStats.flankDone || 0) + 1;
+    return null;
+  }
+  return goTo(room, n, f.key, f.x, f.y, f.z, dt, 26000);
+}
+
 // ------------------------------------------------------------------ lane / detours
 function rejoinLane(room, n) {
   // the waypoint that makes for the shortest way on to the end of the lane: never back to one already passed
@@ -428,12 +509,14 @@ function rejoinLane(room, n) {
     for (let i = lane.length - 1; i >= ai.wp; i--) {
       const q = wpOf(room, n, i);
       if (i < lane.length - 1) { const r = wpOf(room, n, i + 1); rest += Math.hypot(r.x - q.x, r.z - q.z); }
-      const c = 2 * Math.hypot(q.x - n.x, q.z - n.z) + rest;
+      const dq = Math.hypot(q.x - n.x, q.z - n.z), c = 2 * dq + rest;
+      if (i > ai.wp && dq > 40) continue;                 // (as the crow flies is no measure in the lanes: never jump far ahead)
       if (c < bc) { bc = c; best = i; }
     }
     ai.wp = best;
   }
-  ai.mode = 'route'; ai.wpT = room.time; ai.path = null; ai.pathKey = null;
+  if (DBG && ai.flank) console.log('nav: flank off', n.id, r1(n.x), r1(n.z), 'after', r1(room.time - ai.flank.t0), 's');
+  ai.mode = 'route'; ai.wpT = room.time; ai.path = null; ai.pathKey = null; ai.flank = null;
 }
 function releasePoi(room, n) {
   const ai = n.ai;
@@ -454,7 +537,7 @@ function pickDetour(room, n) {
     if (d < 4 || d > 36 || (p.x - n.x) * ahead < -6) continue;
     const c = room.poiClaim.get(p.i);
     if (c && c.alive && c.ai.poi === p.i) continue;
-    let wt = p.kind === 'tower' ? 4 : p.kind === 'window' ? 1 : p.kind === 'tunnel' ? 0 : 1.6;
+    let wt = p.kind === 'tower' ? 4 : p.kind === 'window' ? 1 : p.kind === 'tunnel' ? 0 : p.kind === 'corner' ? 1.2 : 1.6;
     if (p.kind === 'tunnel') {
       // worth it when the other end is further along this NPC's lane
       const o = pois.find((q) => q.kind === 'tunnel' && q !== p);
@@ -493,7 +576,7 @@ export function updateNpc(room, n, dt) {
 
   if (tank) {
     // armour: close in and throw AT grenades
-    if (ai.mode === 'cover' || ai.mode === 'search') ai.mode = 'route';
+    if (ai.mode === 'cover' || ai.mode === 'search' || ai.mode === 'flank') { ai.mode = 'route'; ai.flank = null; }
     const d = Math.hypot(tank.x - n.x, tank.z - n.z);
     n.crouch = false; n.pitch = 0;
     if (d > NPC.grenadeRange * 0.75) { move = goTo(room, n, 'tank' + tank.id + ((now / 2) | 0), tank.x, tank.y, tank.z, dt); speed = NPC.runSpeed; }
@@ -506,7 +589,11 @@ export function updateNpc(room, n, dt) {
     const d = Math.hypot(tgt.x - n.x, tgt.z - n.z);
     faceMove = false;
     n.sprint = false;
-    if (ai.mode === 'poi' && ai.poiT > 0) {
+    if (ai.mode === 'flank' && (!ai.flank || d < 9 || (d < 22 && now - ai.flank.t0 > 2.5))) { if (ai.flank && tgt === ai.flank.e) npcStats.flankDone = (npcStats.flankDone || 0) + 1; rejoinLane(room, n); }       // came out on top of him (or he came to us): fight
+    if (ai.mode === 'flank') {
+      // going round: no stopping to shoot
+      move = flankMove(room, n, dt); speed = NPC.runSpeed; faceMove = true; n.crouch = false; n.pitch = 0;
+    } else if (ai.mode === 'poi' && ai.poiT > 0) {
       // holding a window / the belfry: stand up to shoot, duck between bursts
       n.crouch = ai.burst === 0 && now < ai.nextBurst - 0.2;
       engage(room, n, tgt, dt);
@@ -531,8 +618,11 @@ export function updateNpc(room, n, dt) {
       else { const r = travel(room, n, dt); move = r[0]; speed = Math.min(r[1], NPC.walkSpeed); n.crouch = false; }
       engage(room, n, tgt, dt);
     } else {
-      // close enough to fight: get into cover if there is any near, otherwise strafe or kneel
-      if (ai.mode !== 'cover' && now > ai.coverTryT && room.coverBudget-- > 0 && ai.mode !== 'transit') {
+      // close enough to fight: get into cover if there is any near, otherwise strafe or kneel — or, after a few seconds
+      // of getting nowhere, break off and go round him
+      if (ai.mode !== 'transit' && ai.mode !== 'poi' && now > (ai.flankCd || 0) && now - (ai.engT || now) > 2.5) tryFlank(room, n, tgt);
+      if (ai.mode === 'flank') { /* off he goes (next tick) */ }
+      else if (ai.mode !== 'cover' && now > ai.coverTryT && room.coverBudget-- > 0 && ai.mode !== 'transit') {
         ai.coverTryT = now + 2.5 + Math.random() * 2;
         const c = findCover(room, n, tgt, false);
         if (c) { releasePoi(room, n); ai.mode = 'cover'; ai.cover = c; ai.coverUntil = now + 7 + Math.random() * 6; ai.peek = false; ai.peekT = 0; npcStats.cover++; }
@@ -549,7 +639,10 @@ export function updateNpc(room, n, dt) {
   } else {
     n.pitch = 0;
     if (ai.mode === 'cover') { ai.cover = null; ai.mode = ai.lastSeen ? 'search' : 'route'; if (ai.mode === 'route') rejoinLane(room, n); }
-    if (ai.alert && now >= ai.alert.t) {
+    if (ai.mode === 'flank' && !(ai.alert && ai.alert.hit)) {
+      // going round, out of his sight: run (the firing he hears is the fight he left)
+      move = flankMove(room, n, dt); speed = NPC.runSpeed; n.crouch = false; faceMove = true;
+    } else if (ai.alert && now >= ai.alert.t) {
       // something shot at us / gunfire nearby: turn to it at human speed and look before doing anything else
       const err = turn(n, yawTo(n, ai.alert.x, ai.alert.z), TURN_COMBAT, dt);
       faceMove = false; n.crouch = !!ai.alert.hit;
@@ -600,11 +693,11 @@ function travel(room, n, dt) {
     if (ai.poiT === 0) {
       move = goTo(room, n, 'poi' + p.i, p.x, p.y, p.z, dt, 40000); speed = NPC.runSpeed; n.crouch = false;
       if (arrived(n, p.x, p.z, 0.6) && Math.abs(n.y - p.y) < 1) {
-        ai.poiT = now + (p.kind === 'tower' ? 35 + Math.random() * 30 : 14 + Math.random() * 18);
+        ai.poiT = now + (p.kind === 'tower' ? 35 + Math.random() * 30 : p.kind === 'corner' ? 7 + Math.random() * 9 : 14 + Math.random() * 18);
         npcStats.poi++; if (p.kind === 'tower') npcStats.tower++;
       } else if (!ai.path && now - ai.failT < 0.1) { releasePoi(room, n); rejoinLane(room, n); }
     } else {
-      turn(n, p.yaw, TURN_MOVE * 0.5, dt); faceMove = false; n.crouch = p.kind === 'window' || p.kind === 'balcony' || p.kind === 'upper';
+      turn(n, p.yaw, TURN_MOVE * 0.5, dt); faceMove = false; n.crouch = p.kind === 'window' || p.kind === 'balcony' || p.kind === 'upper' || p.kind === 'corner';
       if (now > ai.poiT) { releasePoi(room, n); rejoinLane(room, n); }
     }
   } else if (ai.mode === 'transit') {

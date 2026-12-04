@@ -6,6 +6,7 @@ import { encodeBody, encodeSnapshot, decodeInput } from '../shared/protocol.js';
 import { spawnNpc, updateNpc, onNpcHit, npcStats } from './npc.js';
 import { validHero } from './profiles.js';
 import { heroSpawn, heroLeave, heroText, heroBlocks, heroDamage, heroKill, heroTankDamage, heroBlastBlocked } from './heroes.js';
+import { crushSample, crushReset, tankCrush } from './crush.js';
 
 const DEBUG = !!process.env.NF_DEBUG; // dev only: allows teleporting for automated screenshots
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
@@ -142,9 +143,9 @@ export class Room {
     if (heroBlocks(this, a, t, dmg, w)) return;           // an energy barrier of t's side stands in between
     if (this.shieldBlocks(t, a.x, a.z)) {
       t.shieldEnergy = Math.max(0, t.shieldEnergy - t.stats.shieldHitCost);
-      if (t.shieldEnergy <= 0) t.shieldBroken = true;
       if (t.stats.blockHeal) t.hp = Math.min(t.maxHp, t.hp + t.stats.blockHeal);
-      this.events.push(['r', t.id, a.id]);
+      this.events.push(['r', t.id, a.id, Math.round((t.shieldEnergy / t.stats.shieldEnergy) * 100) / 100]);      // (with what is left in it, 0..1: the others see it wear)
+      if (t.shieldEnergy <= 0) { t.shieldBroken = true; this.events.push(['sb', t.id]); }
       if (a.inTank < 0 && w !== 'tankMG') this.damageSoldier(a, dmg * t.stats.reflectMult, t, 'reflect', false);
       return;
     }
@@ -237,7 +238,7 @@ export class Room {
         t.x = clamp(m.tank.x, -BOUND_X, BOUND_X); t.z = clamp(m.tank.z, -BOUND_Z, BOUND_Z); t.y = clamp(m.tank.y, -30, 80);
         t.yaw = m.tank.yaw; t.turretYaw = m.tank.turretYaw; t.gunPitch = clamp(m.tank.gunPitch, -0.4, 0.6); t.lastUsedT = this.time;
       }
-      if (t) { p.x = t.x; p.y = t.y; p.z = t.z; }
+      if (t) { crushSample(t); p.x = t.x; p.y = t.y; p.z = t.z; }   // (crush.js measures the hull's speed from these reports)
       p.crouch = p.sprint = p.shield = p.ads = false;
       return;
     }
@@ -361,6 +362,7 @@ export class Room {
         if (!p.alive || p.inTank >= 0 || !t || !t.alive || t.team !== p.team || t.driver >= 0) break;
         if (Math.hypot(t.x - p.x, t.z - p.z) > TANK.enterRange + 2) break;
         t.driver = p.id; p.inTank = t.id; p.shield = false; t.lastUsedT = now;
+        crushReset(t);
         p.outbox.push(['tk', t.id]);
         break;
       }
@@ -394,7 +396,7 @@ export class Room {
     for (const p of this.players.values()) {
       if (!p.alive) { if (now >= p.respawnAt) this.spawnPlayer(p); continue; }
       const st = p.stats;
-      if (this.shieldActive(p)) { p.shieldEnergy -= st.shieldDrain * dt; if (p.shieldEnergy <= 0) { p.shieldEnergy = 0; p.shieldBroken = true; p.shieldOffT = now; } }
+      if (this.shieldActive(p)) { p.shieldEnergy -= st.shieldDrain * dt; if (p.shieldEnergy <= 0) { p.shieldEnergy = 0; p.shieldBroken = true; p.shieldOffT = now; this.events.push(['sb', p.id]); } }
       else if (!p.shield || p.shieldBroken) {
         if (now - p.shieldOffT > st.shieldRegenDelay) p.shieldEnergy = Math.min(st.shieldEnergy, p.shieldEnergy + st.shieldRegen * dt);
         if (p.shieldBroken && p.shieldEnergy >= 25) p.shieldBroken = false;
@@ -428,7 +430,7 @@ export class Room {
         }
         continue;
       }
-      if (t.driver >= 0) { if (!this.soldiers.has(t.driver)) t.driver = -1; continue; }
+      if (t.driver >= 0) { if (!this.soldiers.has(t.driver)) t.driver = -1; else tankCrush(this, t, dt); continue; }   // a driven tank runs soldiers over (server/crush.js)
       if (t.hp < t.maxHp && now - t.lastDamageT > 15) t.hp = Math.min(t.maxHp, t.hp + 12 * dt);
       if (now - t.lastUsedT > TANK.abandonReset && Math.hypot(t.x - t.home.x, t.z - t.home.z) > 8 && !this.tanks.some((k) => k !== t && k.alive && Math.hypot(k.x - t.home.x, k.z - t.home.z) < TANK.radius * 2)) Object.assign(t, { x: t.home.x, z: t.home.z, y: w.surfaceAt(t.home.x, t.home.z), yaw: t.home.yaw, turretYaw: t.home.yaw, hp: t.maxHp });
     }

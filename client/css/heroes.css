@@ -7,6 +7,7 @@
 #lobby section.hero > .sec-k { align-self: flex-start; padding: 5px 10px 4px; background: rgba(8, 14, 20, .86); border-left: 2px solid var(--cyan); text-shadow: none; }      /* same reason: cyan type on a bright sky needs a plate */
 .hx-roster { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .hx-chip { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 10px 4px 8px; font-family: inherit; color: var(--dim); background: rgba(8, 14, 20, .86); border: 1px solid var(--line); cursor: pointer; clip-path: var(--notch); transition: background .12s, border-color .12s, color .12s; }
+.tabs .hx-chip { border: 1px solid var(--line); background: rgba(8, 14, 20, .86); }      /* inside a row of tabs (talents, change hero) a chip is still a chip: ui.css's `.tabs button` took its border and plate away */
 .hx-chip:hover { border-color: var(--cyan); color: var(--text); }
 /* the roster sits straight on the 3D scene: a selected chip keeps an opaque dark plate under its cyan tint, or a bright sky washes it out */
 .hx-chip.on { border-color: var(--cyan); background: linear-gradient(180deg, rgba(79, 227, 255, .07), rgba(79, 227, 255, .24)), rgb(8, 14, 20); color: var(--text); box-shadow: inset 0 -3px 0 var(--cyan), inset 0 0 0 1px rgba(79, 227, 255, .5); }
@@ -16,15 +17,15 @@
 .hx-chip b { font-size: 15px; letter-spacing: .14em; white-space: nowrap; }
 .hx-chip small { max-width: 100%; font-size: 10px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hx-chip em { font: 10px var(--mono); font-style: normal; letter-spacing: .1em; color: var(--amber); }
-.hx-chip.cur::after { content: '使用中'; position: absolute; left: 5px; top: 4px; font: 9px var(--mono); color: var(--green); white-space: nowrap; }
+.hx-cur { position: absolute; left: 5px; top: 4px; font: 9px var(--mono); font-style: normal; color: var(--green); white-space: nowrap; }      /* 使用中: the hero being played (an element: the chip's ::before and ::after draw its cut corners) */
 .hx-pts { position: absolute; right: 5px; top: 5px; min-width: 16px; height: 16px; padding: 0 3px; font: 700 10px/16px var(--mono); font-style: normal; text-align: center; color: #2a1800; background: var(--amber); }
-.hx-roster.tabs { margin-top: 14px; }
+.hx-roster.tabs { margin-top: 14px; border-bottom: 0; }
 .tabs .hx-chip { flex-direction: row; justify-content: center; gap: 6px; padding: 7px 6px; }
 .tabs .hx-chip b { letter-spacing: .08em; }
 .tabs .hx-chip em { white-space: nowrap; }
 .tabs .hx-chip small { display: none; }
 .tabs .hx-chip .hx-em { width: 22px; height: 22px; }
-.tabs .hx-chip.cur::after { position: static; order: 9; }
+.tabs .hx-cur { position: static; order: 9; }
 .tabs .hx-pts { position: static; }
 
 /* ---------------------------------------------------------------- a hero's card */
@@ -67,6 +68,7 @@
 .hx-panel .tl-head h2 { font-size: 24px; }
 .hx-panel .hx-roster.tabs { margin-top: 10px; }
 .hx-panel .hx-card { margin-top: 10px; padding: 12px 16px; clip-path: none; backdrop-filter: none; }
+.hx-panel .hx-card::before { display: none; }      /* no cut corner here, so no edge to draw */
 .hx-panel .hx-bars { margin-top: 8px; }
 .hx-panel .abil.hx-abil { gap: 3px; margin-top: 10px; }
 .hx-panel .hx-abil li { font-size: 12.5px; line-height: 1.35; }
@@ -127,3 +129,108 @@
 .hd-data { position: absolute; left: 50%; bottom: 15vh; transform: translateX(-50%); display: flex; gap: 24px; font: 12px var(--mono); letter-spacing: .1em; color: var(--dim); white-space: nowrap; }
 .hd-keys { position: absolute; left: 50%; bottom: 10vh; transform: translateX(-50%); font-size: 12px; letter-spacing: .08em; color: var(--dim); white-space: nowrap; }
 .hd-keys kbd { margin-left: 12px; }
+
+/* ---------------------------------------------------------------- the lobby fits the window (no page scrollbar)
+   js/ui/lobbyfit.js adds fit1, then fit2 … fit5 to #lobby until everything is on screen; each step keeps the ones before.
+   fit1  tighter spacing, the hero column takes the free width, the note under the keys goes
+   fit2  the roster becomes one row of small chips, smaller paddings
+   fit3  the talent button moves up beside the four bars
+   fit4  dense: smaller type and rows (laptop screens, about 650 px of height)
+   fit5  the list of keys goes */
+@media (max-width: 860px) { #lobby main { grid-template-columns: minmax(0, 1fr); } }      /* one column on a narrow window (the rule above the roster undid ui.css's) */
+
+#lobby .keys { background: rgba(6, 10, 14, .78); border: 1px solid var(--line); padding: 8px 12px; }      /* a plate, like every other text that lies on the scene */
+#lobby .hdr-right .pill, #lobby .hdr-right .btn.ghost { background: rgba(8, 14, 20, .86); }
+#lobby .hdr-right .btn.ghost:hover { background: rgb(14, 40, 50); }
+
+#lobby.fit1 { padding-top: 18px; padding-bottom: 18px; }
+#lobby.fit1 header { margin-bottom: 16px; }
+#lobby.fit1 section { gap: 11px; }
+#lobby.fit1 .keys-note { display: none; }                          /* the settings button says the same */
+#lobby.fit1 main { grid-template-columns: minmax(300px, 420px) minmax(380px, 820px); }      /* a wider hero column: its text wraps less */
+
+#lobby.fit2 main { gap: clamp(18px, 3vw, 40px); }
+#lobby.fit2 .logo { gap: 12px; }
+#lobby.fit2 .logo .mark { width: 36px; height: 41px; }
+#lobby.fit2 .logo .mark::after { inset: 5.5px; }
+#lobby.fit2 .logo h1 { font-size: 32px; }
+#lobby.fit2 .logo small { margin-top: 5px; font-size: 11px; }
+#lobby.fit2 .hdr-right .btn { padding: 10px 18px; }
+#lobby.fit2 section { gap: 9px; }
+#lobby.fit2 section.deploy { padding: 14px 16px 10px; }
+#lobby.fit2 section.deploy .sec-k:not(:first-child) { margin-top: 3px; }
+#lobby.fit2 .field input { padding: 9px 12px; font-size: 16px; }
+#lobby.fit2 .maps .map { min-height: 0; padding: 8px 12px; }
+#lobby.fit2 .btn.big { padding: 13px 18px; gap: 5px; }
+#lobby.fit2 .btn.big b { font-size: 21px; }
+#lobby.fit2 .join-row .btn { padding: 10px 16px; }
+#lobby.fit2 .rooms { padding: 9px 12px; }
+#lobby.fit2 #room-list { max-height: 96px; }
+#lobby.fit2 .hx-roster .hx-chip { flex-flow: row wrap; justify-content: center; gap: 2px 7px; padding: 8px 6px 7px; }
+#lobby.fit2 .hx-roster .hx-chip small { display: none; }          /* the role is on the card below */
+#lobby.fit2 .hx-roster .hx-chip .hx-em { width: 24px; height: 24px; }
+#lobby.fit2 .hx-roster .hx-chip b { letter-spacing: .08em; }
+#lobby.fit2 .hx-roster .hx-chip em { white-space: nowrap; }
+#lobby.fit2 .hx-roster .hx-pts { position: static; }
+#lobby.fit2 .hx-card { padding: 14px 18px; }
+#lobby.fit2 .hero-top { grid-template-columns: 52px 1fr auto; gap: 14px; }
+#lobby.fit2 .hx-emblem { width: 52px; height: 52px; }
+#lobby.fit2 .hero-top h2 { font-size: 25px; }
+#lobby.fit2 .hero-top p { margin-top: 4px; line-height: 1.45; }
+#lobby.fit2 .lvl b { font-size: 34px; }
+#lobby.fit2 .xpline { margin-top: 11px; }
+#lobby.fit2 .hx-bars { margin-top: 9px; }
+#lobby.fit2 .abil.hx-abil { margin-top: 11px; gap: 6px; }
+#lobby.fit2 .hero-actions { margin-top: 11px; }
+#lobby.fit2 .hero-actions .btn { padding: 10px 18px; }
+
+#lobby.fit3 .hx-card { display: grid; grid-template-columns: 1fr auto; column-gap: 22px; }
+#lobby.fit3 .hx-card > * { grid-column: 1 / -1; }
+#lobby.fit3 .hx-card > .hx-bars { grid-column: 1; grid-row: 4; }
+#lobby.fit3 .hx-card > .hero-actions { grid-column: 2; grid-row: 4; align-self: end; margin-top: 0; }
+#lobby.fit3 .hx-card > .hx-abil { grid-row: 5; }
+#lobby.fit3 .hx-card .soon { display: none; }
+#lobby.fit3 .hero-actions .btn { padding: 9px 18px; }
+#lobby.fit3 .hx-card { padding: 12px 18px; }
+#lobby.fit3 .abil.hx-abil { margin-top: 10px; gap: 5px; }
+#lobby.fit3 section { gap: 8px; }
+
+#lobby.fit4 { padding-top: 14px; padding-bottom: 14px; }
+#lobby.fit4 header { margin-bottom: 11px; }
+#lobby.fit4 .logo h1 { font-size: 27px; }
+#lobby.fit4 .logo .mark { width: 30px; height: 34px; }
+#lobby.fit4 .logo .mark::after { inset: 4.5px; }
+#lobby.fit4 section { gap: 7px; }
+#lobby.fit4 section.deploy { padding: 11px 14px 8px; }
+#lobby.fit4 section.deploy .sec-k:not(:first-child) { margin-top: 1px; }
+#lobby.fit4 .field input { padding: 7px 11px; font-size: 15px; }
+#lobby.fit4 .maps .map { padding: 6px 11px; gap: 1px; }
+#lobby.fit4 .maps .map b { font-size: 16px; }
+#lobby.fit4 .btn.big { padding: 10px 16px; gap: 3px; }
+#lobby.fit4 .btn.big b { font-size: 19px; }
+#lobby.fit4 .join-row .btn { padding: 8px 14px; }
+#lobby.fit4 .rooms { padding: 7px 11px; }
+#lobby.fit4 .rooms-h { margin-bottom: 4px; }
+#lobby.fit4 #room-list { max-height: 62px; }
+#lobby.fit4 #room-list .empty { padding: 2px 0; }
+#lobby.fit4 #lobby-msg:empty { display: none; }
+#lobby.fit4 section.hero > .sec-k { padding: 4px 9px 3px; }
+#lobby.fit4 .hx-roster .hx-chip { padding: 6px 6px 5px; }
+#lobby.fit4 .hx-card { padding: 11px 16px 12px; }
+#lobby.fit4 .hero-top { grid-template-columns: 44px 1fr auto; gap: 12px; }
+#lobby.fit4 .hx-emblem { width: 44px; height: 44px; }
+#lobby.fit4 .hero-top h2 { font-size: 22px; }
+#lobby.fit4 .hero-top p { font-size: 12.5px; margin-top: 2px; line-height: 1.4; }
+#lobby.fit4 .lvl b { font-size: 28px; }
+#lobby.fit4 .xpline { margin-top: 8px; height: 3px; }
+#lobby.fit4 .xpnum { margin-top: 4px; }
+#lobby.fit4 .hx-bars { margin-top: 6px; }
+#lobby.fit4 .hero-actions .btn { padding: 8px 16px; font-size: 14px; }
+#lobby.fit4 .abil.hx-abil { margin-top: 9px; gap: 4px; }
+#lobby.fit4 .hx-abil li { grid-template-columns: 26px 44px 84px 1fr; font-size: 12.5px; line-height: 1.32; }
+#lobby.fit4 .hx-abil li b { font-size: 13.5px; }
+#lobby.fit4 .hx-ico { width: 26px; height: 26px; }
+#lobby.fit4 .hx-ico svg { width: 19px; height: 19px; }
+#lobby.fit4 .keys { gap: 6px 14px; padding: 6px 10px; }
+
+#lobby.fit5 .keys { display: none; }                               /* every key is listed, and can be changed, under 设置 → 按键 */

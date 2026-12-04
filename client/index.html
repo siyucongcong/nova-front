@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/css/feedback.css">
 <link rel="stylesheet" href="/css/abilities.css">
 <link rel="stylesheet" href="/css/heroes.css">
+<link rel="stylesheet" href="/css/lobby-bg.css">
 <script type="importmap">
 { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
 </script>
@@ -24,9 +25,9 @@
   <div id="topbar">
     <div id="compass"><div id="compass-tape"></div><i class="needle"></i><b id="compass-deg">000</b></div>
     <div id="scoreline">
-      <span class="team t0"><i></i><em id="kills0">0</em></span>
+      <span class="team ally"><small>我方</small><i></i><em id="kills0">0</em></span>
       <span class="mid"><b id="room-code">----</b><small id="room-pop">1/20</small></span>
-      <span class="team t1"><em id="kills1">0</em><i></i></span>
+      <span class="team foe"><em id="kills1">0</em><i></i><small>敌方</small></span>
     </div>
   </div>
 
@@ -69,11 +70,13 @@
 
 <div id="death" class="hidden"><div class="d-k">作战单位失去信号</div><h2>阵亡</h2><p id="death-by"></p><div class="d-timer"><i id="death-fill"></i></div><small>正在军营重新部署 <b id="death-sec">5</b></small><small class="d-hero"><kbd>H</kbd>更换角色（下次部署时生效）</small></div>
 
-<div id="scoreboard" class="hidden"><div class="sb-head"><b>战场态势</b><span id="sb-room"></span></div><div class="sb-cols"><div class="sb-team t0"><h3><i></i>苍穹联军 AEGIS <em id="sb-k0">0</em></h3><table id="sb-t0"></table></div><div class="sb-team t1"><h3><i></i>赤焰军团 CRIMSON <em id="sb-k1">0</em></h3><table id="sb-t1"></table></div></div><small>每方另有 20 名系统控制的突击步兵持续参战</small></div>
+<div id="scoreboard" class="hidden"><div class="sb-head"><b>战场态势</b><span id="sb-room"></span></div><div class="sb-cols"><div class="sb-team ally"><h3><i></i><span id="sb-n0">我方</span> <em id="sb-k0">0</em></h3><table id="sb-t0"></table></div><div class="sb-team foe"><h3><i></i><span id="sb-n1">敌方</span> <em id="sb-k1">0</em></h3><table id="sb-t1"></table></div></div><small>每方另有 20 名系统控制的突击步兵持续参战</small></div>
 
 <!-- ======================================================= lobby -->
 <div id="lobby" class="hidden">
+  <div id="lobby-bg"></div>          <!-- key art of the chosen battlefield + a light shader (js/ui/backdrop.js); the 3D scene is only built on entering a battle -->
   <div class="lb-veil"></div>
+  <div id="lobby-cap"></div>
   <header><div class="logo"><span class="mark"></span><div><h1>异能前线</h1><small>NOVA FRONT // 永不停火的实时战场</small></div></div><div class="hdr-right"><span id="srv-status" class="pill">连接中…</span><button class="btn ghost" id="btn-settings">设置</button></div></header>
   <main>
     <section class="deploy">
@@ -129,7 +132,7 @@
   </div>
   <button class="btn primary" id="btn-set-close">完成</button></div></div>
 
-<div id="boot"><div class="boot-logo"><span class="mark"></span><h1>异能前线</h1><small>NOVA FRONT</small></div><div class="boot-bar"><i id="boot-fill"></i></div><p id="boot-msg">初始化…</p></div>
+<div id="boot"><div class="boot-art" id="boot-art"></div><div class="boot-logo"><span class="mark"></span><h1>异能前线</h1><small>NOVA FRONT</small></div><div id="boot-dest"><small>正在进入战场</small><b id="boot-map"></b></div><div class="boot-bar"><i id="boot-fill"></i></div><p id="boot-msg">初始化…</p><button class="btn primary big hidden" id="boot-go"><b>进入战场</b><small>战场已就绪 · 点击部署</small></button></div>
 <div id="tip"></div>
 <div id="gpu-lost" class="hidden"><div class="card"><div class="sec-k">图形设备 // 已重置</div><h2>画面已中断</h2><p id="gpu-msg">显卡驱动或显存出现问题，浏览器收回了图形设备。正在尝试恢复…</p><button class="btn primary" id="btn-gpu-reload">重新加载</button><button class="btn" id="btn-gpu-lower">降低画质并重新加载</button></div></div>
 <div id="fatal" class="hidden"></div>

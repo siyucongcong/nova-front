@@ -1,6 +1,7 @@
 // Lobby (battlefield picker, hero roster), pause menu and settings (incl. key bindings). Choosing a hero and the talent trees are in
-// heroselect.js (this.hero).
+// heroselect.js (this.hero). The lobby is up before any battlefield is loaded: nothing here may need game.world, game.gfx or game.hud.
 import { MAPS } from '/shared/config.js';
+import { promoOf } from './backdrop.js';
 import { settings, saveSettings, ACTIONS, keyOf, keyLabel, bindable } from '../settings.js';
 import { HeroMenus } from './heroselect.js';
 
@@ -14,10 +15,11 @@ export class Menus {
     $('in-name').value = settings.name || '';
     $('in-room').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
     const click = (id, fn) => $(id).addEventListener('click', () => { game.audio.init(); game.audio.ui(0); fn(); });
-    // battlefield picker: the lobby shows the map that is loaded; picking the other one reloads the page into it
-    { const cur = this.g.world.map, el = $('map-pick');
-      el.innerHTML = Object.entries(MAPS).map(([id, m]) => `<button class="map ${id === cur ? 'on' : ''}" data-map="${id}"><b>${m.name}</b><small>${m.sub}</small></button>`).join('');
-      el.querySelectorAll('.map').forEach((b) => b.addEventListener('click', () => { if (b.dataset.map === cur) return; const u = new URL(location.href); u.searchParams.set('map', b.dataset.map); u.searchParams.delete('auto'); location.replace(u); })); }
+    // battlefield picker: picking one only changes the lobby's picture (game.selectMap); the battlefield itself is loaded on entering a battle
+    { const el = $('map-pick');
+      el.innerHTML = Object.entries(MAPS).map(([id, m]) => `<button class="map" data-map="${id}" style="--thumb:url('${promoOf(id).thumb}')"><b>${m.name}</b><small>${m.sub}</small></button>`).join('');
+      el.querySelectorAll('.map').forEach((b) => b.addEventListener('click', () => { if (b.dataset.map === game.mapId) return; game.audio.init(); game.audio.ui(0); game.selectMap(b.dataset.map); }));
+      this.setMap(game.mapId); }
     click('btn-quick', () => this.join(''));
     click('btn-join', () => { const c = $('in-room').value.trim(); if (!c) { this.msg('请输入房间号，或使用随机匹配'); return; } this.join(c); });
     click('btn-refresh', () => this.refreshRooms());
@@ -68,7 +70,9 @@ export class Menus {
   }
 
   msg(t) { $('lobby-msg').textContent = t || ''; }
-  showLobby(v) { $('lobby').classList.toggle('hidden', !v); if (v) { this.refreshRooms(); this.hero.refresh(); } }
+  /** the battlefield picker shows which one is chosen */
+  setMap(id) { $('map-pick').querySelectorAll('.map').forEach((b) => b.classList.toggle('on', b.dataset.map === id)); }
+  showLobby(v) { $('lobby').classList.toggle('hidden', !v); if (this.g.backdrop) this.g.backdrop.setActive(v); if (v) { this.refreshRooms(); this.hero.refresh(); } }
   showPause(v) { $('pause').classList.toggle('hidden', !v); }
   get talentsOpen() { return !$('talents').classList.contains('hidden'); }
   get anyOverlay() { return this.talentsOpen || this.heroPickOpen || !$('settings').classList.contains('hidden') || !$('pause').classList.contains('hidden'); }

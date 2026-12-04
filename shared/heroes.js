@@ -87,15 +87,17 @@ const COMMON = {
   dashSpeed: 0, dashTime: 0, dashCd: 99, dashDamage: 0, dashRadius: 0, dashTankDamage: 0, killHeal: 0, blockHeal: 0,
 };
 
-const V_KNIFE = { key: 'V', id: 'knife', name: '匕首近战', desc: '正面一刀 100 伤害，背后一刀必杀步兵；一刀劈碎木门或木窗。' };
+// Every `desc` and `weaponDesc` below is ONE short sentence that says what the thing does, without numbers (Siyu, 2026-12-04:
+// nobody reads the figures on a hero card). The numbers live in the data next to each text, and in README.md "## 英雄".
+const V_KNIFE = { key: 'V', id: 'knife', name: '匕首近战', desc: '近身一刀，从背后命中必杀步兵，还能劈碎木门木窗。' };
 
 export const NEW_HEROES = {
   // ------------------------------------------------------------------ 猎隼
   falcon: {
     id: 'falcon', name: '猎隼', code: 'FALCON', role: '远程狙杀', weapon: 'sniper', emblem: 'hero_falcon',
     desc: '多倍镜狙击手。在钟楼和屋顶一枪一个，靠钩索抢占高点，近身缠斗是他的弱点。',
-    weaponDesc: '拉栓狙击步枪：身体 150、头部 300，伤害不随距离衰减。右键开镜，滚轮切换 2 / 4 / 8 倍，Shift 屏息。',
-    passive: { id: 'longshot', name: '远程杀手', desc: '目标超过 40 米后，每远 10 米伤害 +5%，最多 +40%。' },
+    weaponDesc: '拉栓狙击步枪：右键开镜，滚轮换倍率，Shift 屏息。',
+    passive: { id: 'longshot', name: '远程杀手', desc: '目标离得越远，这一枪伤害越高。' },
     bars: { hp: 2, move: 3, range: 5, hard: 3 },
     base: {
       ...COMMON, maxHp: 180,
@@ -106,9 +108,9 @@ export const NEW_HEROES = {
       highDmg: 0, camo: 0,
     },
     abilities: [
-      { key: 'Q', id: 'beacon', name: '鹰眼信标', desc: '向准星处射出信标（最远 120 米）。周围 22 米内的敌人被透视标记 8 秒，全队可见。冷却 18 秒。' },
-      { key: 'E', id: 'grapple', name: '钩索', desc: '钩住 32 米内的任意表面，把自己高速拉过去，可上屋顶和钟楼；途中按空格松开。冷却 11 秒。' },
-      { key: 'F', id: 'pierce', name: '贯穿弹', desc: '装填一发特种弹：10 秒内的下一枪穿透 1.5 米墙体和一条线上的所有敌人，身体 300、头部 600、对坦克 320。冷却 40 秒。' },
+      { key: 'Q', id: 'beacon', name: '鹰眼信标', desc: '射出信标，透视标记它周围的敌人，全队可见。' },
+      { key: 'E', id: 'grapple', name: '钩索', desc: '钩住墙面或屋顶，把自己高速拉过去。' },
+      { key: 'F', id: 'pierce', name: '贯穿弹', desc: '下一枪穿透墙体和一条线上的所有敌人。' },
       V_KNIFE,
     ],
   },
@@ -116,8 +118,8 @@ export const NEW_HEROES = {
   ravager: {
     id: 'ravager', name: '狂兽', code: 'RAVAGER', role: '变身近战范围攻击', weapon: 'shotgun', emblem: 'hero_ravager',
     desc: '靠打架攒怒气，怒气够了就变成两米多高的巨兽冲进人堆，一爪扫倒一片。',
-    weaponDesc: '泵动霰弹枪：每发 9 颗弹丸，贴脸一枪 117，超过 22 米只剩三成。弹仓 6 发，一发一发装填。',
-    passive: { id: 'rage', name: '怒气', desc: '造成伤害、受到伤害和击杀都会积攒怒气（上限 100）；脱离战斗 6 秒后每秒掉 3 点。' },
+    weaponDesc: '泵动霰弹枪：贴脸威力巨大，离得越远越弱。',
+    passive: { id: 'rage', name: '怒气', desc: '打人、挨打和击杀都会积攒怒气，脱离战斗后慢慢消退。' },
     bars: { hp: 4, move: 4, range: 1, hard: 3 },
     base: {
       ...COMMON, maxHp: 280, walkSpeed: 5.1, sprintSpeed: 8.2,
@@ -129,11 +131,11 @@ export const NEW_HEROES = {
       beastSpeed: 1.2, beastJump: 1.35,
     },
     abilities: [
-      { key: 'Q', id: 'roar', name: '战吼', desc: '震慑 14 米内的敌人：NPC 停火 2 秒，敌方玩家减速 35%。自己获得 25 怒气并在 4 秒内减伤 25%。冷却 16 秒。' },
-      { key: 'E', id: 'pounce', name: '飞扑', desc: '朝准星方向跃出最远 15 米，落地对 4 米内的敌人造成 70 伤害；兽形时 22 米、120 伤害、5 米。冷却 9 秒。' },
-      { key: 'F', id: 'beast', name: '兽化变身', big: true, desc: '怒气达到 40 才能变身：生命 +200、减伤 20%、移速 +20%，不能用枪和坦克。怒气每秒消耗 6.5，耗尽或再按 F 变回人形。' },
-      { key: 'LMB', id: 'claw', name: '爪击', desc: '兽形：每 0.5 秒横扫前方 120°、3.4 米内的所有敌人，75 伤害；第三下重击 130 并击退。' },
-      { key: 'RMB', id: 'bslam', icon: 'slam', name: '裂地猛击', desc: '兽形：砸地，对 5.5 米内的敌人造成最高 110 伤害。冷却 5 秒。' },
+      { key: 'Q', id: 'roar', name: '战吼', desc: '震慑附近的敌人，自己获得怒气并短暂减伤。' },
+      { key: 'E', id: 'pounce', name: '飞扑', desc: '朝准星方向扑出，落地震伤周围的敌人。' },
+      { key: 'F', id: 'beast', name: '兽化变身', big: true, desc: '怒气足够时变成巨兽：更耐打、跑得更快，只用爪子战斗。' },
+      { key: 'LMB', id: 'claw', name: '爪击', desc: '兽形：横扫面前的所有敌人，第三下重击并击退。' },
+      { key: 'RMB', id: 'bslam', icon: 'slam', name: '裂地猛击', desc: '兽形：猛砸地面，震伤周围的敌人。' },
       V_KNIFE,
     ],
   },
@@ -141,8 +143,8 @@ export const NEW_HEROES = {
   vulcan: {
     id: 'vulcan', name: '火神', code: 'VULCAN', role: '重火力 · 反坦克', weapon: 'minigun', emblem: 'hero_vulcan',
     desc: '穿着重型外骨骼，用转管机枪封锁街口，用火箭和导弹对付坦克，走得最慢也最耐打。',
-    weaponDesc: '转管机枪：预热 0.7 秒后每分钟 1100 发，弹链 150 发。蹲下或右键架枪时散布减半；开火时移动变慢。',
-    passive: { id: 'exo', name: '重型外骨骼', desc: '受到的爆炸伤害减少 30%，不会被击退。' },
+    weaponDesc: '转管机枪：预热后火力凶猛，蹲下或右键架枪打得更准。',
+    passive: { id: 'exo', name: '重型外骨骼', desc: '受到的爆炸伤害减轻，不会被击退。' },
     bars: { hp: 5, move: 1, range: 3, hard: 1 },
     base: {
       ...COMMON, maxHp: 330, walkSpeed: 4.3, sprintSpeed: 6.95, crouchSpeed: 2.2, adsSpeed: 2.7,
@@ -152,9 +154,9 @@ export const NEW_HEROES = {
       barrageCd: 45, barrageCount: 6, barrageRange: 80, barrageDamage: 90, barrageRadius: 3, barrageTank: 80,
     },
     abilities: [
-      { key: 'Q', id: 'rocket', name: '肩射火箭', desc: '发射一枚火箭弹：直接命中坦克 260，爆炸半径 5.5 米，对步兵最高 150。储存 2 发，每发充能 10 秒。' },
-      { key: 'E', id: 'barrier', name: '力场路障', desc: '立起一道宽 4.5 米、高 2.2 米的能量墙（耐久 800，25 秒）：挡住敌方子弹和爆炸，己方子弹可以穿出，人能走过去。冷却 18 秒。' },
-      { key: 'F', id: 'barrage', name: '弹幕齐射', big: true, desc: '锁定准星附近 80 米内最多 6 个目标，打出 6 枚追踪导弹：对步兵 90、爆炸半径 3 米，对坦克 80。冷却 45 秒。' },
+      { key: 'Q', id: 'rocket', name: '肩射火箭', desc: '发射火箭弹，专打坦克，也能炸伤一片步兵。' },
+      { key: 'E', id: 'barrier', name: '力场路障', desc: '立起一道能量墙：挡住敌方火力，己方子弹可以穿出。' },
+      { key: 'F', id: 'barrage', name: '弹幕齐射', big: true, desc: '锁定准星附近的多个目标，齐射一轮追踪导弹。' },
       V_KNIFE,
     ],
   },
@@ -162,8 +164,8 @@ export const NEW_HEROES = {
   forge: {
     id: 'forge', name: '铸匠', code: 'FORGE', role: '炮台 · 无人机 · 克制坦克', weapon: 'smg', emblem: 'hero_forge',
     desc: '自己火力一般，靠哨戒炮守点、电磁脉冲瘫痪坦克、亲手操纵自爆无人机取胜。',
-    weaponDesc: '冲锋枪：每分钟 900 发，每发 21，弹匣 36 发，腰射很准；20 米外开始衰减。',
-    passive: { id: 'repair', name: '战地维修', desc: '近战是一把扳手：敲敌人照样造成伤害，敲己方坦克或自己的炮台每下修复 60 点耐久。' },
+    weaponDesc: '冲锋枪：射速快，腰射很准，适合近距离。',
+    passive: { id: 'repair', name: '战地维修', desc: '用扳手敲己方坦克或自己的炮台，可以修理它们。' },
     bars: { hp: 3, move: 3, range: 3, hard: 5 },
     base: {
       ...COMMON, maxHp: 220,
@@ -173,9 +175,9 @@ export const NEW_HEROES = {
       repair: 60,
     },
     abilities: [
-      { key: 'Q', id: 'turret', name: '哨戒炮', desc: '在面前 5 米内架设自动炮台（1.5 秒建好，耐久 350）：自动攻击 32 米内看得见的敌人，每秒约 96 伤害。同时只能有 1 座。冷却 22 秒。' },
-      { key: 'E', id: 'emp', name: '电磁脉冲', desc: '扔出脉冲手雷（半径 7 米）：敌方坦克瘫痪 4 秒；能量盾、力场路障失效，炮台停机；敌方玩家 3 秒内不能用技能；另有 30 伤害。冷却 16 秒。' },
-      { key: 'F', id: 'drone', name: '自爆无人机', big: true, desc: '放出第一人称遥控的无人机（20 秒，每秒 22 米）。左键或撞上目标时引爆：半径 6 米，对步兵 220、对坦克 380。操纵时本体不能动。冷却 50 秒。' },
+      { key: 'Q', id: 'turret', name: '哨戒炮', desc: '在面前架设一座炮台，自动攻击看得见的敌人。' },
+      { key: 'E', id: 'emp', name: '电磁脉冲', desc: '扔出脉冲手雷：瘫痪坦克，让护盾、路障和炮台失效。' },
+      { key: 'F', id: 'drone', name: '自爆无人机', big: true, desc: '放出亲手遥控的无人机，撞上目标或按左键引爆。' },
       { key: 'V', id: 'wrench', icon: 'repair', name: '扳手', desc: '近战，也能修理己方坦克和自己的炮台。' },
     ],
   },
@@ -183,8 +185,8 @@ export const NEW_HEROES = {
   phantom: {
     id: 'phantom', name: '幽影', code: 'PHANTOM', role: '隐身绕后刺杀', weapon: 'pistol', emblem: 'hero_phantom',
     desc: '最脆也最快。隐身摸到敌人背后，用相位刃一刀背刺，再闪现脱身。',
-    weaponDesc: '双持消音手枪：左右手轮流开火，每发 42、爆头 101，共 24 发。NPC 听不到枪声。',
-    passive: { id: 'silent', name: '无声脚步', desc: '脚步没有声音，枪声消音：NPC 不会因为你的枪声而转头。' },
+    weaponDesc: '双持消音手枪：左右手轮流开火，NPC 听不到枪声。',
+    passive: { id: 'silent', name: '无声脚步', desc: '脚步无声，枪声消音，不会惊动 NPC。' },
     bars: { hp: 1, move: 5, range: 2, hard: 5 },
     base: {
       ...COMMON, maxHp: 170, walkSpeed: 5.3, sprintSpeed: 8.55, crouchSpeed: 2.8, adsSpeed: 3.4,
@@ -194,10 +196,10 @@ export const NEW_HEROES = {
       bladeMult: 1, bladeHeal: 0, chainBlink: 0,
     },
     abilities: [
-      { key: 'Q', id: 'cloak', name: '光学迷彩', desc: '隐身 7 秒，移速 +15%。NPC 在 4 米外看不见你，玩家只能看到淡淡的轮廓。开火或出刀会现形，现形后的第一击伤害 +40%。冷却 15 秒。' },
-      { key: 'E', id: 'blink', name: '相位闪现', desc: '朝移动方向瞬移 11 米，不能穿墙。储存 2 次，每次充能 7 秒。' },
-      { key: 'F', id: 'mark', name: '影袭印记', big: true, desc: '掷出相位匕首（40 米，40 伤害），留在目标上 6 秒；再按 F 瞬移过去——在敌人身上则出现在他背后并引爆 120 伤害。冷却 30 秒。' },
-      { key: 'V', id: 'blade', name: '相位刃', desc: '正面 90 伤害，从背后命中 3 倍（270），出刀更快。' },
+      { key: 'Q', id: 'cloak', name: '光学迷彩', desc: '短暂隐身并加速，现形后的第一击伤害更高。' },
+      { key: 'E', id: 'blink', name: '相位闪现', desc: '朝移动方向瞬移一小段距离，不能穿墙。' },
+      { key: 'F', id: 'mark', name: '影袭印记', big: true, desc: '掷出相位匕首，再按一次瞬移到目标背后并引爆。' },
+      { key: 'V', id: 'blade', name: '相位刃', desc: '出刀很快的近战，从背后命中伤害大增。' },
     ],
   },
 };
@@ -314,8 +316,8 @@ export function registerHeroes(HEROES, TALENTS, BRANCH_NAMES, WEAPONS) {
   Object.assign(WEAPONS, HERO_WEAPONS);
   Object.assign(HEROES.vanguard, {
     role: '正面突击', weapon: 'rifle', emblem: 'hero_vanguard', bars: { hp: 3, move: 3, range: 3, hard: 1 },
-    weaponDesc: '全自动突击步枪：每分钟 720 发，每发 30，弹匣 30 发，中近距离全能。',
-    passive: { id: 'melee', icon: 'shield', name: '盾反', desc: '举盾时正面的子弹会被弹回射手；被盾反击杀额外获得经验。' },
+    weaponDesc: '全自动突击步枪：中近距离全能。',
+    passive: { id: 'melee', icon: 'shield', name: '盾反', desc: '举盾时，正面射来的子弹会弹回给射手。' },
   });
   for (const id in NEW_HEROES) { HEROES[id] = NEW_HEROES[id]; TALENTS[id] = NEW_TALENTS[id]; BRANCH_NAMES[id] = NEW_BRANCHES[id]; }
 }

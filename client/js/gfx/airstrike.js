@@ -1,15 +1,20 @@
-// Air raid, the part drawn in the world: red warning walls along both edges of the lane, the bomber formation, the bombs
-// on their way down. The explosions are the ordinary ones (server 'x' events → Fx.explosion). Timing comes from the room
-// clock, so every client sees the same bomb over the same roof at the same moment.
+// Air raid, the part drawn in the world: red warning walls along both edges of the lane, the stream of bombers (one
+// behind the other, a few seconds apart), the bombs on their way down. The explosions are the ordinary ones (server 'x'
+// events → Fx.explosion). Timing comes from the room clock, so every client sees the same bomb over the same roof at the
+// same moment. The aircraft and the bomb are modelled in hd/aircraft.js; they are drawn instanced (one draw call per
+// material for all the aircraft, one for all the bombs), so a raid of eleven aircraft costs four draw calls.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WORLD } from '/shared/world.js';
-import { AIRSTRIKE as A, BOMB_GRAVITY } from '/shared/airstrike.js';
+import { AIRSTRIKE as A, bombRun, laneCoords } from '/shared/airstrike.js';
+import { bomberParts, bombGeometry, aircraftMaterials } from './hd/aircraft.js';
 
 const WALL_H = 12, WALL_STEP = 4;
-const LEAD_IN = 650, LEAD_OUT = 800;                     // the bombers are drawn from this far before the lane to this far past it (m)
-const FORMATION = [[0, 0], [-13, -7], [13, -7]];         // per bomber: metres off the centre line, metres ahead of the leader
+const LEAD_IN = 1100, LEAD_OUT = 1500;                   // an aircraft is drawn from this far before the lane to this far past it (m)
 const SHELF = 1.2;                                       // level of the village (world.js YV)
+const MAX_PLANES = 24;                                   // (planStrike never sends more)
+const BAY = 1.3;                                         // the bombs leave this far below the aircraft's datum (m)
+const BOMB_SCALE = 1.15, FALL_POW = 1.7;                 // height lost goes with (time in the air) ^ FALL_POW: slow at first, steep at the end
+const CLIMB_AFTER = 140, CLIMB = 0.00016;                // past the lane the aircraft pull up: height += CLIMB * (metres past) ^ 2
 
 const WALL_VERT = /* glsl */`
 varying vec2 vUv;
@@ -26,45 +31,47 @@ void main(){
   gl_FragColor = vec4(vec3(1.0, 0.05, 0.02) * uGain, a);        // uGain: as bright as the hour, so it reads as red at noon and does not glare at night
 }`;
 
-const along = (g) => g.rotateX(Math.PI / 2);             // three's cylinders stand on Y: lay them along +Z (the nose)
-
-function bomberGeometry() {
-  const parts = [
-    along(new THREE.CylinderGeometry(1.25, 1.25, 12, 10)).translate(0, 0, 4),            // fuselage
-    along(new THREE.CylinderGeometry(0.45, 1.25, 2.4, 10)).translate(0, 0, 11.2),        // nose
-    along(new THREE.CylinderGeometry(1.25, 0.4, 9.5, 10)).translate(0, 0.25, -6.75),     // tail boom
-    new THREE.BoxGeometry(31, 0.34, 4.6).translate(0, 0.35, 4.2),                        // wing
-    new THREE.BoxGeometry(11, 0.24, 2.5).translate(0, 0.7, -10.2),                       // tailplane
-    new THREE.BoxGeometry(0.3, 3.6, 2.9).translate(0, 2.3, -10.3),                       // fin
-  ];
-  for (const x of [-9.4, -4.7, 4.7, 9.4]) parts.push(along(new THREE.CylinderGeometry(0.62, 0.74, 3.8, 8)).translate(x, 0.05, 5.6));
-  return mergeGeometries(parts);
-}
-function bombGeometry() {
-  return mergeGeometries([
-    along(new THREE.CylinderGeometry(0.4, 0.4, 1.7, 8)), along(new THREE.CylinderGeometry(0.05, 0.4, 0.8, 8)).translate(0, 0, 1.25),
-    along(new THREE.CylinderGeometry(0.4, 0.16, 0.7, 8)).translate(0, 0, -1.2),
-    new THREE.BoxGeometry(1.0, 0.05, 0.6).translate(0, 0, -1.6), new THREE.BoxGeometry(0.05, 1.0, 0.6).translate(0, 0, -1.6),
-  ]);
+/** a soft round dot for the far-off lights */
+function dotTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
 }
 
 export class AirstrikeFx {
   constructor(gfx, world) {
-    this.scene = gfx.scene; this.world = world; this.k = null; this.wall = null; this.planes = null; this.bombs = null;
-    this.lead = new THREE.Vector3(); this.flying = false; this.fade = 0; this.ending = false;
+    this.scene = gfx.scene; this.world = world; this.k = null; this.wall = null; this.air = null; this.bombs = null; this.dots = null;
+    this.near = { d: 1e9, closing: 0 }; this.flying = false; this.fade = 0; this.ending = false;
     this.wallMat = new THREE.ShaderMaterial({ vertexShader: WALL_VERT, fragmentShader: WALL_FRAG, uniforms: { uTime: { value: 0 }, uUrgent: { value: 0 }, uFade: { value: 0 }, uGain: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    this.d = new THREE.Object3D(); this.v = new THREE.Vector3();
+    this.d = new THREE.Object3D(); this.v = new THREE.Vector3(); this.run = bombRun();
   }
 
-  /** k: { lane, bombs: [{ x, z, t }], startAt, duration } — bombs get their impact height and time in the air here */
+  /** aircraft, bombs and lights are built once, at the first alert, and kept: instanced meshes that are simply empty between raids */
+  build() {
+    const parts = bomberParts(), mat = (this.mat = aircraftMaterials());
+    const inst = (geo, m, n) => { const x = new THREE.InstancedMesh(geo, m, n); x.count = 0; x.frustumCulled = false; this.scene.add(x); return x; };
+    this.air = ['paint', 'glass', 'glow'].map((key) => inst(parts[key], mat[key], MAX_PLANES));
+    this.air[0].castShadow = true;
+    this.lights = parts.lights;
+    const n = MAX_PLANES * this.lights.length, g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    this.dots = new THREE.Points(g, new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, vertexColors: true, map: dotTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.dots.frustumCulled = false; g.setDrawRange(0, 0); this.scene.add(this.dots);
+    this.bombGeo = bombGeometry(BOMB_SCALE);
+  }
+
+  /** k: { lane, sorties: [{ t0, c, alt }], bombs: [{ x, z, t, k }], startAt, duration } — bombs get their impact height and release point here */
   begin(k) {
     this.clear();
     this.k = k; this.ending = false; this.fade = 0;
-    const w = this.world, L = k.lane, drop = (this.dropY = SHELF + A.altitude - 2);
+    const w = this.world, L = k.lane;
     for (const b of k.bombs) {
-      const top = w.raycast(b.x, 90, b.z, 0, -1, 0, 140);
+      const top = w.raycast(b.x, 90, b.z, 0, -1, 0, 140), so = k.sorties[b.k];
       b.y = top ? top.y : w.surfaceAt(b.x, b.z);
-      b.fall = Math.sqrt((2 * Math.max(1, drop - b.y)) / BOMB_GRAVITY);
+      b.h0 = SHELF + A.altitude + so.alt - BAY;                 // released here, under the aircraft that carries it …
+      b.dc = laneCoords(L, b.x, b.z).c - so.c;                  // … and this far to the side of its track by the time it lands
     }
     // ---- warning walls: one strip of quads per edge, following the ground, left open where a camp's safe circle cuts the lane
     const pos = [], uv = [], cut = A.baseSafeRadius - A.edgeInset, { HW, HD } = WORLD;
@@ -83,46 +90,66 @@ export class AirstrikeFx {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     this.wall = new THREE.Mesh(g, this.wallMat); this.wall.frustumCulled = false; this.wall.renderOrder = 9;
     this.scene.add(this.wall);
-    // ---- bombers and bombs (geometry and materials are made once and kept)
-    if (!this.planeGeo) {
-      this.planeGeo = bomberGeometry(); this.planeMat = new THREE.MeshStandardMaterial({ color: 0x4b5248, roughness: 0.72, metalness: 0.3 });
-      this.bombGeo = bombGeometry(); this.bombMat = new THREE.MeshStandardMaterial({ color: 0x23261f, roughness: 0.6, metalness: 0.4 });
+    if (!this.air) this.build();
+    if (!this.bombs || this.bombs.instanceMatrix.count < k.bombs.length) {
+      if (this.bombs) { this.scene.remove(this.bombs); this.bombs.dispose(); }
+      this.bombs = new THREE.InstancedMesh(this.bombGeo, this.mat.bomb, Math.max(160, k.bombs.length));
+      this.bombs.frustumCulled = false; this.scene.add(this.bombs);
     }
-    this.planes = FORMATION.map(() => { const m = new THREE.Mesh(this.planeGeo, this.planeMat); m.visible = false; m.frustumCulled = false; this.scene.add(m); return m; });
-    this.bombs = new THREE.InstancedMesh(this.bombGeo, this.bombMat, Math.max(1, k.bombs.length));
-    this.bombs.count = 0; this.bombs.frustumCulled = false; this.scene.add(this.bombs);
+    this.bombs.count = 0;
   }
 
-  /** all clear: the walls fade out; the bombers fly on out of sight by themselves */
+  /** all clear: the walls fade out; the aircraft still in sight fly on and climb away by themselves */
   end() { this.ending = true; }
 
-  /** now: room clock (s); daylight: 0 night … 1 day. Returns false once nothing is left to draw. */
-  update(now, dt, time, daylight = 1) {
+  /** now: room clock (s); daylight: 0 night … 1 day; cam: the camera. Returns false once nothing is left to draw. */
+  update(now, dt, time, daylight = 1, cam = null) {
     const k = this.k;
     if (!k) return false;
-    const L = k.lane, t = now - k.startAt, u = this.wallMat.uniforms, d = this.d;
+    const L = k.lane, t = now - k.startAt, u = this.wallMat.uniforms, d = this.d, v = this.v, R = this.run;
     this.fade = Math.max(0, Math.min(1, this.fade + (this.ending ? -dt * 0.7 : dt * 1.5)));
     u.uTime.value = time; u.uFade.value = this.fade; u.uGain.value = 0.5 + 1.4 * daylight; u.uUrgent.value = t > 0 ? 1 : Math.max(0, 1 + t / 8);
     this.wall.visible = this.fade > 0.001;
-    // bombers: the leader is always straight above the line of impacts (a falling bomb keeps the aircraft's forward speed)
-    const sLead = t * A.speed, y = SHELF + A.altitude;
-    this.flying = sLead > -LEAD_IN && sLead < L.len + LEAD_OUT;
-    this.planes.forEach((m, i) => {
-      m.visible = this.flying;
-      if (!this.flying) return;
-      const [c, ds] = FORMATION[i], s = sLead + ds, bob = Math.sin(time * 0.7 + i * 2.1);
-      m.position.set(L.ax + L.ux * s - L.uz * c, y + bob * 0.8 + (i ? 3 : 0), L.az + L.uz * s + L.ux * c);
-      m.rotation.set(0, Math.atan2(L.ux, L.uz), Math.sin(time * 0.5 + i * 1.7) * 0.04, 'YXZ');
-    });
-    if (this.flying) this.lead.copy(this.planes[0].position);
-    // bombs in the air
-    let n = 0;
+    // ---- aircraft: each flies its own track straight down the lane, level, then pulls up and away
+    const yaw = Math.atan2(L.ux, L.uz), night = 1 - Math.min(1, Math.max(0, daylight)), pos = this.dots.geometry.attributes.position, col = this.dots.geometry.attributes.color;
+    let n = 0, m = 0, nearD = 1e9, closing = 0;
+    for (let i = 0; i < k.sorties.length && n < MAX_PLANES; i++) {
+      const so = k.sorties[i], s = (t - so.t0) * A.speed;
+      if (s < -LEAD_IN || s > L.len + LEAD_OUT) continue;
+      const e = Math.max(0, s - L.len - CLIMB_AFTER);
+      d.position.set(L.ax + L.ux * s - L.uz * so.c, SHELF + A.altitude + so.alt + CLIMB * e * e + Math.sin(time * 0.9 + i * 2.1) * 0.5, L.az + L.uz * s + L.ux * so.c);
+      d.rotation.set(-Math.atan(2 * CLIMB * e), yaw, Math.sin(time * 0.6 + i * 1.7) * 0.035, 'YXZ');
+      d.updateMatrix();
+      for (const mesh of this.air) mesh.setMatrixAt(n, d.matrix);
+      n++;
+      // how the lights look from here: navigation lights and the strobe only show in the dark, the jet pipes only from behind
+      let behind = 0;
+      if (cam) {
+        v.subVectors(cam.position, d.position); const dist = v.length() || 1, along = (v.x * L.ux + v.z * L.uz) / dist;
+        if (dist < nearD) { nearD = dist; closing = along; }
+        behind = Math.max(0, -along);
+      }
+      for (const li of this.lights) {
+        const g = li.kind === 2 ? behind * (0.3 + 0.7 * night) : li.kind === 1 ? ((time * 0.9 + i * 0.37) % 1 < 0.09 ? night * 1.4 : 0) : night * 0.75;
+        v.copy(li.p).applyMatrix4(d.matrix); pos.setXYZ(m, v.x, v.y, v.z); col.setXYZ(m, li.color[0] * g, li.color[1] * g, li.color[2] * g); m++;
+      }
+    }
+    for (const mesh of this.air) { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; }
+    this.dots.geometry.setDrawRange(0, m); pos.needsUpdate = true; col.needsUpdate = true;
+    this.flying = n > 0; this.near.d = nearD; this.near.closing = closing;
+    // ---- bombs in the air. Retarded bombs: released level at the aircraft's speed, the tail brakes kill most of that within a
+    // second or two and they come down steeply (shared/airstrike.js bombRun: the server times the blasts by the same curve).
+    const ek = Math.exp(-A.drag), span = 1 - ek;
+    n = 0;
     for (const b of k.bombs) {
-      const air = t - (b.t - b.fall);
-      if (air < 0 || air >= b.fall) continue;
-      const left = b.fall - air, vy = -BOMB_GRAVITY * air;
-      d.position.set(b.x - L.ux * A.speed * left, this.dropY - 0.5 * BOMB_GRAVITY * air * air, b.z - L.uz * A.speed * left);
-      d.lookAt(this.v.set(d.position.x + L.ux * A.speed, d.position.y + vy, d.position.z + L.uz * A.speed));
+      const air = t - (b.t - R.fall);
+      if (air < 0) break;                                       // (sorted by t: nothing after this one has been released yet)
+      if (air >= R.fall) continue;
+      const q = air / R.fall, eq = Math.exp(-A.drag * q), back = (R.back * (eq - ek)) / span, side = b.dc * (1 - q), drop = b.h0 - b.y;
+      d.position.set(b.x - L.ux * back + L.uz * side, b.h0 - drop * Math.pow(q, FALL_POW), b.z - L.uz * back - L.ux * side);
+      const vh = (R.back * A.drag * eq) / span / R.fall, vy = (-drop * FALL_POW * Math.pow(q, FALL_POW - 1)) / R.fall;
+      d.lookAt(v.set(d.position.x + L.ux * vh, d.position.y + vy, d.position.z + L.uz * vh));
+      d.rotateZ(air * 1.6 + b.x);
       d.updateMatrix(); this.bombs.setMatrixAt(n++, d.matrix);
     }
     this.bombs.count = n; this.bombs.instanceMatrix.needsUpdate = true;
@@ -131,8 +158,8 @@ export class AirstrikeFx {
 
   clear() {
     if (this.wall) { this.scene.remove(this.wall); this.wall.geometry.dispose(); this.wall = null; }
-    if (this.planes) { for (const m of this.planes) this.scene.remove(m); this.planes = null; }
-    if (this.bombs) { this.scene.remove(this.bombs); this.bombs.dispose(); this.bombs = null; }
-    this.k = null; this.flying = false;
+    if (this.air) { for (const mesh of this.air) mesh.count = 0; this.dots.geometry.setDrawRange(0, 0); }
+    if (this.bombs) this.bombs.count = 0;
+    this.k = null; this.flying = false; this.near.d = 1e9;
   }
 }

@@ -28,11 +28,16 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // bore reference; eject: where brass leaves; left: where the support hand goes, relative to the AR-7's handguard; hip / ads:
 // where the gun rests on screen (x right, y up, z toward the viewer is +); kick: recoil of the model per round.
 // spin: the part of that name turns about the bore (its geometry is re-centred on load and carries `pivot`).
+// A gun without an optic is aimed over its iron sights and the crosshair is hidden meanwhile, so the sight line has to be
+// exact: the model's sights on x = 0 (`off` centres them, not the receiver: the SMG's body is 11 mm off its sights), sightY
+// the height where the front post's tip shows through the rear aperture, ads y = -sightY. Measured off the meshes
+// (2026-12-04). dot: a glowing bead on the tip of the front post, on the sight line — the aiming point at night.
+// flash: size of the muzzle flash (default 1). A short gun's muzzle is close to the eye: at full size its flash covers the sights.
 export const GUNS = {
   sniper: { off: V(0, 0.003, 0.004), muzzle: V(0, 0.003, -0.894), sightY: 0.063, eject: V(0.03, 0.02, -0.02), left: V(0, 0.006, -0.03), hip: [0.11, -0.13, -0.3], ads: [0, -0.063, -0.1], kick: 2.4 },
-  shotgun: { off: V(0, 0.02, -0.13), muzzle: V(0, 0.014, -0.669), sightY: 0.047, eject: V(0.03, 0.02, -0.19), left: V(0, 0.012, -0.06), hip: [0.105, -0.125, -0.26], ads: [0, -0.049, -0.1], kick: 2.8 },
+  shotgun: { off: V(0, 0.02, -0.13), muzzle: V(0, 0.011, -0.669), sightY: 0.042, eject: V(0.03, 0.02, -0.19), left: V(0, 0.012, -0.06), hip: [0.105, -0.125, -0.26], ads: [0, -0.042, -0.1], kick: 2.8 },
   minigun: { off: V(0, -0.195, 0.058), muzzle: V(0, -0.195, -0.853), sightY: 0, eject: V(0.1, -0.2, -0.2), left: V(0, 0, 0), hip: [0.1, -0.1, -0.25], ads: [0.035, -0.085, -0.2], kick: 0.28, spin: 'spin' },
-  smg: { off: V(0, -0.019, -0.076), muzzle: V(0, -0.012, -0.324), sightY: 0.04, eject: V(0.02, -0.009, -0.133), left: V(0, -0.062, 0), hip: [0.1, -0.115, -0.3], ads: [0, -0.042, -0.19], kick: 0.75 },
+  smg: { off: V(-0.0108, -0.019, -0.076), muzzle: V(0, -0.049, -0.328), sightY: 0.046, dot: V(0, 0.046, -0.2535), eject: V(0.02, -0.009, -0.133), left: V(0, -0.062, 0), hip: [0.1, -0.115, -0.3], ads: [0, -0.046, -0.19], kick: 0.75, flash: 0.4 },
   pistol: { off: V(0, -0.028, -0.068), muzzle: V(0, -0.028, -0.268), sightY: -0.008, eject: V(0.02, -0.01, -0.02), left: V(0, 0, 0), hip: [0.125, -0.09, -0.36], ads: [0.1, -0.065, -0.3], kick: 1.3 },
 };
 // gadgets and hand weapons keep the space they were converted to (tools/assets/build-weapons.mjs):

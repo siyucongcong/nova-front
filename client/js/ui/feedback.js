@@ -8,7 +8,7 @@ const CHAIN_WINDOW = 5;   // seconds to land the next kill for it to count towar
 const MULTI = [null, null, ['双杀', 'DOUBLE KILL'], ['三杀', 'TRIPLE KILL'], ['四杀', 'QUAD KILL'], ['五杀', 'PENTA KILL'], ['屠戮', 'RAMPAGE']];
 // kills in one life: [count, name, sub]; past the last one every fifth kill repeats it
 const STREAKS = [[3, '大杀特杀', 'KILLING SPREE'], [5, '势不可挡', 'UNSTOPPABLE'], [7, '主宰战场', 'DOMINATING'], [10, '超神', 'GODLIKE'], [15, '传奇', 'LEGENDARY']];
-const WEAPON_TAG = { reflect: '盾反', dash: '突进', knife: '匕首', slam: '冲击波', cannon: '主炮', tankMG: '机枪', grenade: '手雷' };
+const WEAPON_TAG = { reflect: '盾反', dash: '突进', knife: '匕首', slam: '冲击波', cannon: '主炮', tankMG: '机枪', grenade: '手雷', crush: '坦克碾压' };
 Object.assign(WEAPON_TAG, KILL_LABEL);       // the other heroes' weapons and abilities
 const DIR_LIFE = 1.9;     // how long a "shot from over there" marker stays up
 

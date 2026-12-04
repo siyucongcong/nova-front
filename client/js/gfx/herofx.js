@@ -9,6 +9,7 @@ import { TEAMS, FLAG } from '/shared/config.js';
 import { KIND } from '/shared/heroes.js';
 import { clamp, damp } from '/shared/util.js';
 import { partsOf } from './heroassets.js';
+import { sides, SIDE } from '../sides.js';
 import { PUFF } from './puffs.js';
 import { rayTank } from '../game/player.js';
 import { soldierHit } from '../game/kit.js';
@@ -45,7 +46,7 @@ export class HeroFx {
     this.hideDev = -1; this.frame = 0; this.time = 0; this.accT = 0;
     this.ropeGeo = new THREE.CylinderGeometry(0.011, 0.011, 1, 5); this.ropeMat = new THREE.MeshStandardMaterial({ color: 0x20201c, roughness: 0.8 });
     this.own = this._rope(); this.own.visible = false;
-    this.lampGeo = new THREE.SphereGeometry(0.035, 8, 6); this.lampMat = TEAMS.map((t) => new THREE.MeshBasicMaterial({ color: new THREE.Color(t.color).multiplyScalar(2.6), fog: false }));
+    this.lampGeo = new THREE.SphereGeometry(0.035, 8, 6); this.lampMat = [SIDE.ally, SIDE.foe].map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.6), fog: false }));      // [own side, the other side]
     this.beaconGeo = new THREE.OctahedronGeometry(0.16); this.ringGeo = new THREE.RingGeometry(0.97, 1, 72); this.ringGeo.rotateX(-Math.PI / 2);
     this.box = new THREE.BoxGeometry(1, 1, 1); this.plain = new THREE.MeshStandardMaterial({ color: 0x3a4046, roughness: 0.6, metalness: 0.5 });
     // shock waves: flat rings that run out over the ground (a band that is brightest at its leading edge); eight at a time
@@ -83,11 +84,11 @@ export class HeroFx {
       for (const p of W ? partsOf(W.tp, ['head']) : []) { const m = new THREE.Mesh(p.geometry, p.material); m.castShadow = true; m.position.y = -0.6; gun.add(m); }
       if (!W) { const b = new THREE.Mesh(this.box, this.plain); b.scale.set(0.5, 0.4, 0.5); b.position.y = 0.2; base.add(b); const h = new THREE.Mesh(this.box, this.plain); h.scale.set(0.3, 0.25, 0.9); h.position.z = -0.2; gun.add(h); }
       gun.position.y = 0.6; head.add(gun);
-      const lamp = new THREE.Mesh(this.lampGeo, this.lampMat[e.team]); lamp.position.set(0, 0.25, 0.3); gun.add(lamp);
+      const lamp = new THREE.Mesh(this.lampGeo, this.lampMat[sides.ally(e.team) ? 0 : 1]); lamp.position.set(0, 0.25, 0.3); gun.add(lamp);
       root.add(base, head); root.rotation.y = e.yaw;
     } else {
       const body = this._model('drone', true, 0.5, 0.15, 0.5); root.add(body); root.rotation.order = 'YXZ';
-      const lamp = new THREE.Mesh(this.lampGeo, this.lampMat[e.team]); lamp.position.set(0, -0.06, -0.3); lamp.scale.setScalar(1.4); root.add(lamp);
+      const lamp = new THREE.Mesh(this.lampGeo, this.lampMat[sides.ally(e.team) ? 0 : 1]); lamp.position.set(0, -0.06, -0.3); lamp.scale.setScalar(1.4); root.add(lamp);
     }
     this.scene.add(root); this.devs.set(e.id, d);
     return d;
@@ -162,7 +163,7 @@ export class HeroFx {
 
   // ------------------------------------------------------------------ the Falcon's beacon
   beacon(k) {
-    const own = k.team === this.g.net.team, c = GLOW[k.team], col = new THREE.Color(TEAMS[k.team].color);
+    const own = k.team === this.g.net.team, c = sides.glow(k.team), col = new THREE.Color(sides.color(k.team));      // a beacon says whose it is: green or red
     const m = new THREE.Mesh(this.beaconGeo, new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2.2), fog: false })); m.position.set(k.x, k.y + 0.3, k.z); this.scene.add(m);
     let ring = null;
     if (own) {          // the reach of it, for those it works for
@@ -272,7 +273,7 @@ export class HeroFx {
       const k = this.beacons[i]; k.t += dt; k.ping -= dt;
       k.m.rotation.y += dt * 2.2; k.m.position.y = k.k.y + 0.3 + Math.sin(k.t * 3) * 0.04;
       if (k.ring) k.ring.material.opacity = 0.32 + 0.16 * Math.sin(k.t * 4);
-      if (k.ping <= 0) { k.ping = 1.3; const c = GLOW[k.k.team]; F.glow.emit(k.k.x, k.k.y + 0.3, k.k.z, 0, 0, 0, 0.7, 0.3, 4.5, c[0], c[1], c[2], 0.45, 3, 0, 0, 0.001); }
+      if (k.ping <= 0) { k.ping = 1.3; const c = sides.glow(k.k.team); F.glow.emit(k.k.x, k.k.y + 0.3, k.k.z, 0, 0, 0, 0.7, 0.3, 4.5, c[0], c[1], c[2], 0.45, 3, 0, 0, 0.001); }
       if (k.t >= k.k.time) { this.scene.remove(k.m); k.m.material.dispose(); if (k.ring) { this.scene.remove(k.ring); k.ring.material.dispose(); } this.beacons.splice(i, 1); }
     }
     // rockets fly straight; the shooter's own are checked against the world, tanks and soldiers

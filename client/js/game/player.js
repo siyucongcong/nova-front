@@ -159,9 +159,8 @@ export class Player {
     kit.tick(dt);
     const mute = kit.silenceT > 0;                        // an EMP has shut the suit down
     this.cdDash = Math.max(0, this.cdDash - dt); this.cdJump = Math.max(0, this.cdJump - dt);
-    if (energy <= 0.5) this.shieldBroken = true; else if (energy >= 25) this.shieldBroken = false;
+    if (energy <= 0.5) { if (!this.shieldBroken && this.shieldUp) audio.shieldBreak(); this.shieldBroken = true; } else if (energy >= 25) this.shieldBroken = false;
     const wantShield = input.down('KeyQ') && !this.shieldBroken && this.dashT <= 0 && !mute;
-    if (wantShield && !this.shieldUp) audio.ui(0);
     this.shieldUp = wantShield;
     audio.loop('shield', this.shieldUp);
     if (input.pressed('KeyE') && this.cdDash <= 0 && this.dashT <= 0 && !mute) {

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { TEAMS } from '/shared/config.js';
+import { sides } from '../sides.js';
 import { damp, wrapAngle } from '/shared/util.js';
 
 const box = (sx, sy, sz, x, y, z) => new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z);
@@ -121,7 +121,7 @@ export class TankVisual {
     const glass = new THREE.MeshStandardMaterial({ color: 0x0a1a22, roughness: 0.08, metalness: 0.85, emissive: 0x102a38 });
     this.gearM = new THREE.MeshStandardMaterial({ map: T.fabric.map, normalMap: T.fabric.normalMap, color: team ? 0x7a6a50 : 0x5d6650, roughness: 1 });
     const wood = new THREE.MeshStandardMaterial({ map: T.bark.map, color: 0x8a7a66, roughness: 1 });
-    this.markM = new THREE.MeshBasicMaterial({ color: TEAMS[team].color });
+    this.markM = new THREE.MeshBasicMaterial({ color: sides.color(team) });      // the stripe on the turret: green on the player's own tanks, red on the others
     const g = (this.group = new THREE.Group());
     const add = (parent, geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m; };
     add(g, G.hull, this.camo); add(g, G.tracks, this.trackM); add(g, G.discs, this.camo); add(g, G.dark, dark); add(g, G.gear, this.gearM, false); add(g, G.wood, wood, false); add(g, G.glass, glass, false);
@@ -137,7 +137,7 @@ export class TankVisual {
   setAlive(alive) {
     if (alive === this.alive) return;
     this.alive = alive;
-    this.camo.color.setScalar(alive ? 1 : 0.13); this.trackM.color.set(alive ? 0x8e8a84 : 0x222222); this.markM.color.set(alive ? TEAMS[this.team].color : '#222'); this.gearM.color.set(alive ? (this.team ? 0x7a6a50 : 0x5d6650) : 0x151515);
+    this.camo.color.setScalar(alive ? 1 : 0.13); this.trackM.color.set(alive ? 0x8e8a84 : 0x222222); this.markM.color.set(alive ? sides.color(this.team) : '#222'); this.gearM.color.set(alive ? (this.team ? 0x7a6a50 : 0x5d6650) : 0x151515);
     this.turret.rotation.z = alive ? 0 : 0.06; this.turret.position.y = alive ? 1.42 : 1.37;
   }
 

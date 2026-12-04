@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, angleDiff } from '/shared/util.js';
+import { EnergyShield } from './shield.js';
 import { buildRifleLow, loadRifle, RIFLE } from './weapons.js';
 import { HERO_LOOK, GUNS, loadHeroModels, loadHeroWeapons, partsOf } from './heroassets.js';
 
@@ -204,17 +205,6 @@ export async function loadCharacters() {
   return out;
 }
 
-const SHIELD_FRAG = /* glsl */`
-uniform float uTime; uniform vec3 uColor; varying vec2 vUv;
-float hexDist(vec2 p){ p = abs(p); return max(dot(p, vec2(0.5, 0.8660254)), p.x); }
-void main(){
-  vec2 p = (vUv - 0.5) * 2.0; float d = hexDist(p.yx); if (d > 0.98) discard;
-  vec2 r = vec2(1.0, 1.7320508), h = r * 0.5, uv = p * 5.0, a = mod(uv, r) - h, b = mod(uv - h, r) - h, gv = dot(a, a) < dot(b, b) ? a : b;
-  float line = smoothstep(0.08, 0.0, 0.5 - hexDist(gv)), rim = smoothstep(0.78, 0.98, d);
-  float al = 0.1 + line * 0.3 * (0.6 + 0.4 * sin(uTime * 3.0 - length(uv - gv))) + rim * 0.8;
-  gl_FragColor = vec4(uColor * (0.8 + line + rim * 1.6) * al, 1.0);
-}`;
-
 // one-shot clips that only take the upper body (the legs keep walking underneath)
 const UPPER = new Set(['beast_swipe', 'beast_punch', 'beast_roar', 'warcry', 'swing_down', 'swing_side', 'stab']);
 const upperOf = (clip) => (clip.upper ||= new THREE.AnimationClip(clip.name + '_upper', clip.duration, clip.tracks.filter((t) => /Spine|Neck|Head|Shoulder|Arm|Hand/.test(t.name))));
@@ -247,9 +237,11 @@ class Actor {
     if (tpl.handGun) this.gunL = gun(this.b.LeftHand, tpl.handGun.Left);
     if (tpl.name === 'vanguard') {
       const frame = new THREE.Mesh(R.shieldFrameGeo, R.shieldFrameMat); frame.castShadow = true;
-      this.shieldU = { uTime: R.uTime, uColor: { value: new THREE.Color(GLOW[0]) } };
-      const plate = new THREE.Mesh(R.shieldPlateGeo, new THREE.ShaderMaterial({ uniforms: this.shieldU, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: SHIELD_FRAG, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      this.shield = new THREE.Group(); this.shield.add(frame, plate); this.plate = plate; root.add(this.shield);
+      // the projector on the forearm (hub and three arms) and the light it throws: gfx/shield.js. The light is beside the
+      // projector, not on it: when it breaks, the shards stay where it stood while the arm comes down.
+      this.shield = new THREE.Group(); this.shield.add(frame); root.add(this.shield);
+      this.sfx = new EnergyShield(0, { apothem: 0.56, bulge: 0.1, front: 1, hubY: 0.2 }); root.add(this.sfx.group); this.sfx.group.visible = false;      // (the dome hangs a little below the projector: head to knees)
+      this.shE = 1; this.shOff = 9; this.shWas = false;
       this.back = new THREE.Mesh(R.packGeo, R.shieldFrameMat); this.back.position.set(0, 0.04, -0.17); this.back.castShadow = true; this.b.Spine2.add(this.back);
     }
   }
@@ -257,12 +249,12 @@ class Actor {
     this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.mixer.getRoot());
     const done = new Set();
     for (const l of this.meshes) for (const m of l) if (m.skeleton && !done.has(m.skeleton)) { done.add(m.skeleton); m.skeleton.dispose(); }
-    if (this.plate) this.plate.material.dispose();
+    if (this.sfx) this.sfx.dispose();
   }
   setTeam(team) {
     this.team = team; this.ghost = 0; const map = this.tpl.teamMats[team];
     for (const l of this.meshes) for (const m of l) m.material = map.get(m.userData.src) || m.userData.src;
-    if (this.shieldU) this.shieldU.uColor.value.set(GLOW[team]);
+    if (this.sfx) this.sfx.setTeam(team);
   }
   setLod(lod, shadow) {
     if (lod !== this.lod) { this.lod = lod; for (let l = 0; l < 2; l++) for (const m of this.meshes[l]) m.visible = l === lod; }
@@ -331,7 +323,7 @@ class Actor {
     this.mixer.update(dt);
     if (this.spinners.length && s.spin > 0) { this.spinA += dt * 34 * s.spin; for (const h of this.spinners) h.rotation.z = this.spinA; }
     this.rifle.visible = this.ghost !== 2; if (this.gunL) this.gunL.visible = this.ghost !== 2 && !(alive && s.melee >= 0);
-    if (!alive) { if (this.shield) this.shield.visible = false; if (this.knife) this.knife.visible = false; return; }
+    if (!alive) { if (this.shield) { this.shield.visible = false; this.sfx.group.visible = false; this.sfx.reset(); this.shE = 1; this.shWas = false; } if (this.knife) this.knife.visible = false; return; }
     // climbing over a wall / through a window: body pitched forward over the obstacle, support hand planted on it
     const vk = (this.vaultT = damp(this.vaultT || 0, s.vault ? 1 : 0, s.vault ? 16 : 9, dt));
     if (vk > 0.01) this.b.Hips.quaternion.premultiply(_qR.setFromAxisAngle(XA, 0.62 * vk));
@@ -358,11 +350,18 @@ class Actor {
     h.add(k);
   }
   _shield(s, dt, pitch) {
-    const k = (this.shT = damp(this.shT, s.shield ? 1 : 0, 12, dt));
-    this.shield.visible = k > 0.05; this.back.visible = k < 0.5;
+    const k = (this.shT = damp(this.shT, s.shield ? 1 : 0, 12, dt)), fx = this.sfx, G = fx.group;
+    // what is left in it: the server says so with every hit (Characters.shieldHit), in between it is reckoned from the Vanguard's base numbers
+    if (s.shieldE != null) this.shE = s.shieldE;
+    else if (s.shield) { this.shE = Math.max(0, this.shE - 0.08 * dt); this.shOff = 0; } else if ((this.shOff += dt) > 1.2) this.shE = Math.min(1, this.shE + 0.14 * dt);
+    if (this.shWas && !s.shield && this.shE < 0.04) fx.break();      // (a server that does not send 'sb' yet)
+    this.shWas = s.shield;
+    fx.update(dt, this.R.uTime.value, s.shield, this.shE);
+    this.shield.visible = k > 0.05; this.back.visible = k < 0.5; G.visible = fx.busy;
     if (k < 0.02) return;
     poseShieldArm(this.tpl, this.b, this.root, pitch, k, this.shield.position).z += 0.1;
     this.shield.quaternion.setFromAxisAngle(XA, -pitch * 0.75); this.shield.scale.setScalar(0.4 + 0.6 * k);
+    if (fx.brk < 0) { G.position.copy(this.shield.position); G.position.y -= 0.112; G.position.z += 0.03; G.quaternion.copy(this.shield.quaternion); }
   }
 }
 
@@ -420,18 +419,14 @@ export class CharacterRenderer {
       return m;
     };
     this.ghostMats = [ghost(0x8fdcff, 0.75, 0.22), ghost(0xc4dcec, 0.3, 0.03)];
-    const fr = [], R0 = 0.6;
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3 + Math.PI / 6;
-      fr.push(new THREE.BoxGeometry(R0 + 0.012, 0.018, 0.016).rotateZ(a + Math.PI / 2).translate(Math.cos(a) * R0 * 0.866, Math.sin(a) * R0 * 0.866, 0));
-      fr.push(new THREE.BoxGeometry(0.05, 0.04, 0.03).rotateZ(a + Math.PI / 6).translate(Math.cos(a + Math.PI / 6) * R0, Math.sin(a + Math.PI / 6) * R0, 0));
-      if (i % 2 === 0) fr.push(new THREE.BoxGeometry(R0 * 0.82, 0.01, 0.01).translate(R0 * 0.45, 0, 0).rotateZ(a + Math.PI / 6));
+    const fr = [new THREE.CylinderGeometry(0.06, 0.075, 0.04, 6).rotateX(Math.PI / 2), new THREE.CylinderGeometry(0.085, 0.085, 0.012, 6).rotateX(Math.PI / 2).translate(0, 0, -0.012)];
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3;      // three arms: up, down-left, down-right
+      fr.push(new THREE.BoxGeometry(0.024, 0.09, 0.018).translate(0, 0.1, 0.004).rotateZ(a), new THREE.BoxGeometry(0.044, 0.026, 0.028).translate(0, 0.155, 0.008).rotateZ(a));
     }
-    fr.push(new THREE.CylinderGeometry(0.06, 0.075, 0.04, 6).rotateX(Math.PI / 2));
     this.packGeo = mergeSimple([new THREE.CylinderGeometry(0.1, 0.12, 0.05, 6).rotateX(Math.PI / 2), new THREE.CylinderGeometry(0.05, 0.05, 0.07, 6).rotateX(Math.PI / 2), new THREE.BoxGeometry(0.24, 0.03, 0.03), new THREE.BoxGeometry(0.03, 0.24, 0.03)]);
     this.shieldFrameGeo = mergeSimple(fr);
     this.shieldFrameMat = new THREE.MeshStandardMaterial({ color: 0x23272c, roughness: 0.45, metalness: 0.8 });
-    this.shieldPlateGeo = new THREE.PlaneGeometry(1.08, 1.08);
     this.frustum = new THREE.Frustum(); this.sphere = new THREE.Sphere(new THREE.Vector3(), 2.6); this.cam = new THREE.Vector3(); this.pm = new THREE.Matrix4();
   }
   begin(camera, time) {
@@ -467,6 +462,16 @@ export class CharacterRenderer {
     if (this.frame % 600 === 0) for (const [id, a] of this.actors) if (this.frame - a.seen > 1800) { this.scene.remove(a.root); a.dispose(); this.actors.delete(id); }
   }
   clear() { for (const a of this.actors.values()) { a.root.visible = false; a.skipped = true; } }
+  // The shield of soldier `id` stopped a round that came from `from` (a world position, or nothing). left: the energy
+  // still in it, 0..1, when the server says so. hx, hy: a point on the shield instead (in apothems; the test tools).
+  shieldHit(id, from, left, hx, hy) {
+    const a = this.actors.get(id); if (!a || !a.sfx) return;
+    a.shE = left != null ? left : Math.max(0, a.shE - 0.03);
+    if (hx != null) return a.sfx.hit(hx, hy);
+    if (from) { a.sfx.group.updateWorldMatrix(true, false); a.sfx.group.worldToLocal(_v1.set(from.x, from.y + 1.2, from.z)); }
+    a.sfx.hitFrom(from ? _v1 : null);
+  }
+  shieldBreak(id) { const a = this.actors.get(id); if (a && a.sfx) { a.shE = 0; a.shWas = false; a.sfx.break(); } }
 }
 
 function mergeSimple(list) {   // tiny local merge for the shield frame (positions + normals only)

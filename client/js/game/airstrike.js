@@ -1,14 +1,14 @@
 // Air raid, client side: what the player is told. Owns its own HUD pieces (the alert panel under the minimap with the
-// countdown, the red band drawn over the minimap), the siren / bomber drone / bomb whistles, and the world visuals in
+// countdown, the red band and the aircraft drawn over the minimap), the siren / jet roar / bomb whistles, and the world visuals in
 // gfx/airstrike.js. main.js only has to create it, pass it the server's 'as' events and call update() once a frame.
-import { AIRSTRIKE as A, blastSpill, laneThreat, makeLane, planStrike } from '/shared/airstrike.js';
+import { AIRSTRIKE as A, blastSpill, bombRun, laneThreat, makeLane, planStrike } from '/shared/airstrike.js';
 import { AirstrikeFx } from '../gfx/airstrike.js';
 
 const MM = 220, MM_R = 95;            // minimap size (px) and the radius it shows (m): must match Hud._minimap
 const ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.6 22.4 21H1.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.2v6M12 17.4v1.6" stroke="currentColor" stroke-width="2.2"/></svg>';
 const ARROW = '<svg viewBox="0 0 24 24"><path d="M12 3l7.5 9.5h-4.7V21h-5.6v-8.5H4.5z" fill="currentColor"/></svg>';
 // Camera shake. Every blast is an ordinary explosion and shakes the camera through the one existing path (fx.onShake →
-// player.addShake, scaled by the comfort settings). But a raid is some fifty big explosions within a few seconds: left
+// player.addShake, scaled by the comfort settings). But a raid is some hundred big explosions in half a minute: left
 // alone they would rumble the camera of everybody on the map for the whole raid. So while bombs fall, a blast shakes at
 // full strength only within SHAKE_NEAR metres, less and less beyond that, and not at all from SHAKE_FAR on.
 const SHAKE_NEAR = 14, SHAKE_FAR = 60;
@@ -40,11 +40,11 @@ export class Airstrike {
     const g = this.g, k = this.k;
     if (e[1] === 1) {
       const lane = makeLane(e[4], e[5], e[6], e[7]), plan = planStrike(e[2], lane, g.world.bases), now = this.now();
-      this.k = { lane, startAt: e[3], bombs: plan.bombs, duration: plan.duration, over: 0, whistle: 0, whistleT: 0 };
+      this.k = { lane, startAt: e[3], sorties: plan.sorties, bombs: plan.bombs, duration: plan.duration, over: 0, whistle: 0, whistleT: 0 };
       this.fx.begin(this.k);
       if (!this.shakeHooked && g.fx.onShake) { this.shakeHooked = true; const pass = g.fx.onShake; g.fx.onShake = (a, d = 0) => pass(this.live ? a * shakeGain(d) : a, d); }
       const left = now === null ? A.warning : e[3] - now;
-      if (left > 1.5) { this.say('空袭警报', '空军轰炸即将开始', `约 ${Math.round(left)} 秒后投弹，不分敌我 · 撤离小地图上的红色轰炸带`, 'bad', 6); this.siren(left); }
+      if (left > 1.5) { this.say('空袭警报', '空军轰炸即将开始', `约 ${Math.round(left)} 秒后投弹，${plan.sorties.length} 架轰炸机轮番轰炸约 ${Math.round(plan.duration)} 秒，不分敌我 · 撤离小地图上的红色轰炸带`, 'bad', 6); this.siren(left); }
     } else if (e[1] === 2) {
       this.siren(0);
       if (k && !e[2]) this.say('空袭', '空军轰炸开始', '远离红色轰炸带，或躲进室内、地道', 'bad', 4);
@@ -63,7 +63,7 @@ export class Airstrike {
   finish() {
     this.k.over = this.g.time; this.fx.end(); this.siren(0);
     const a = this.g.audio;
-    if (a.ctx) { const t = a.ctx.currentTime, out = a._out(0.16, 0); a._tone(out, t, 2.4, 'triangle', 523, 523, 0.5, 0.2); a._tone(out, t, 2.4, 'sine', 784, 784, 0.25, 0.2); }
+    a.play('allclear', { gain: 0.2, jitter: 0, send: 0.25 });                    // the steady note of the all-clear (sfx/bank.js)
   }
 
   clear() {
@@ -79,7 +79,7 @@ export class Airstrike {
     if (now === null) return;
     const t = now - k.startAt;                                  // < 0: counting down
     this.live = !k.over && t > -0.5;                            // bombs are falling: far blasts shake the camera less (shakeGain)
-    const busy = this.fx.update(now, dt, g.time, g.env.daylight);
+    const busy = this.fx.update(now, dt, g.time, g.env.daylight, g.gfx.camera);
     if (!k.over && t > k.duration + 4) this.finish();           // the all-clear never arrived: do not sound the alarm for ever
     const panel = !k.over || g.time - k.over < 5;
     if (!panel && !busy) { this.clear(); return; }
@@ -90,7 +90,7 @@ export class Airstrike {
       const b = k.bombs[k.whistle++];
       if (!a.ctx || t > b.t - 0.5 || g.time - k.whistleT < 0.09) continue;
       const s = a._spatial(b.x, b.y, b.z, 22, 85);
-      if (s) { k.whistleT = g.time; a._tone(a._out(s.g * 0.5, s.pan), a.ctx.currentTime, b.t - t, 'sine', 1900, 480, 0.6, Math.max(0.05, b.t - t - 0.12)); }
+      if (s) { k.whistleT = g.time; a.play('bombfall', { gain: s.g * 0.5, pan: s.pan, rate: 1.3 / (b.t - t), jitter: 0.04, send: 0.2 }); }      // 1.3 s of falling bomb, sped up to end on the impact
     }
     const tk = g.tankctl.active, p = tk ? g.tankctl.s : g.player.pos, yaw = tk ? g.tankctl.aimYaw : g.player.yaw;
     if (panel) this.panel(k, t, p, yaw, tk); else this.el.className = 'hidden';
@@ -158,9 +158,18 @@ export class Airstrike {
     g.strokeStyle = 'rgba(255, 200, 180, .7)'; g.lineWidth = 1.4 / sc; g.beginPath();
     for (let s = 12; s < L.len; s += 26) { const cx = L.ax + L.ux * s, cz = L.az + L.uz * s; g.moveTo(cx - L.ux * 4 - L.uz * 4, cz - L.uz * 4 + L.ux * 4); g.lineTo(cx, cz); g.lineTo(cx - L.ux * 4 + L.uz * 4, cz - L.uz * 4 - L.ux * 4); }
     g.stroke();
-    if (t > 0 && t < k.duration) {                                // the line of impacts sweeping along
-      const s = t * A.speed, cx = L.ax + L.ux * s, cz = L.az + L.uz * s;
-      g.strokeStyle = '#fff3c4'; g.lineWidth = 2.6 / sc; g.beginPath(); g.moveTo(cx + nx, cz + nz); g.lineTo(cx - nx, cz - nz); g.stroke();
+    // every aircraft over or near the lane (an arrowhead on its own track), and behind each the front of its bombs going off
+    const lag = bombRun().lag, sp = A.stickSpread + 3;
+    for (const so of k.sorties) {
+      const s = (t - so.t0) * A.speed, hit = s - lag * A.speed, ox = -L.uz * so.c, oz = L.ux * so.c;
+      if (hit > 0 && hit < L.len) {
+        const cx = L.ax + L.ux * hit + ox, cz = L.az + L.uz * hit + oz;
+        g.strokeStyle = '#fff3c4'; g.lineWidth = 2.6 / sc; g.beginPath(); g.moveTo(cx - L.uz * sp, cz + L.ux * sp); g.lineTo(cx + L.uz * sp, cz - L.ux * sp); g.stroke();
+      }
+      if (s > -260 && s < L.len + 260) {
+        const cx = L.ax + L.ux * s + ox, cz = L.az + L.uz * s + oz, a = 7, w = 4.5;
+        g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(cx + L.ux * a, cz + L.uz * a); g.lineTo(cx - L.ux * a - L.uz * w, cz - L.uz * a + L.ux * w); g.lineTo(cx - L.ux * a * 0.4, cz - L.uz * a * 0.4); g.lineTo(cx - L.ux * a + L.uz * w, cz - L.uz * a - L.ux * w); g.closePath(); g.fill();
+      }
     }
     g.globalCompositeOperation = 'destination-out';              // the camps are spared: punch their circles out of the band
     for (const b of this.g.world.bases) { g.beginPath(); g.arc(b.x, b.z, A.baseSafeRadius - A.edgeInset, 0, 7); g.fill(); }
@@ -183,17 +192,24 @@ export class Airstrike {
     this.sir = { g, o };
   }
 
-  /** engine drone of the formation, by distance */
+  /**
+   * The jets: one roar that follows the nearest aircraft. Filtered noise with a thin turbine whine on top; louder as it
+   * closes, brighter while it is coming at you and duller once it has gone past.
+   */
   hum(on) {
     const a = this.g.audio, c = a.ctx;
     if (!c) return;
     if (!on) { if (this.drone) { const d = this.drone; this.drone = null; d.g.gain.setTargetAtTime(0, c.currentTime, 0.5); for (const o of d.o) o.stop(c.currentTime + 3); } return; }
     if (!this.drone) {
-      const g = c.createGain(), f = c.createBiquadFilter(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 260; f.connect(g); g.connect(a.master);
-      const o = [[54, 'sawtooth', 0.5], [81.5, 'sawtooth', 0.35], [108.7, 'square', 0.12]].map(([hz, type, lvl]) => { const x = c.createOscillator(), og = c.createGain(); x.type = type; x.frequency.value = hz; og.gain.value = lvl; x.connect(og); og.connect(f); x.start(); return x; });
-      this.drone = { g, o };
+      const g = c.createGain(), f = c.createBiquadFilter(), hp = c.createBiquadFilter(), src = c.createBufferSource(), osc = c.createOscillator(), og = c.createGain();
+      g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 0.5; hp.type = 'highpass'; hp.frequency.value = 55;
+      src.buffer = a.noise; src.loop = true; src.connect(hp); hp.connect(f); f.connect(g); g.connect(a.master); src.start();
+      osc.type = 'sawtooth'; osc.frequency.value = 2300; og.gain.value = 0.012; osc.connect(og); og.connect(g); osc.start();
+      this.drone = { g, f, osc, o: [src, osc] };
     }
-    const d = this.g.gfx.camera.position.distanceTo(this.fx.lead);
-    this.drone.g.gain.setTargetAtTime(0.34 * Math.min(1, 150 / (d + 40)) * Math.max(0, 1 - d / 900), c.currentTime, 0.15);
+    const n = this.fx.near, d = n.d, now = c.currentTime, close = Math.min(1, 140 / (d + 40));
+    this.drone.g.gain.setTargetAtTime(0.5 * close * Math.max(0, 1 - d / 1300), now, 0.12);
+    this.drone.f.frequency.setTargetAtTime(260 + (n.closing > 0 ? 1500 : 520) * close, now, 0.2);
+    this.drone.osc.frequency.setTargetAtTime(2300 * (1 + 0.14 * n.closing), now, 0.15);
   }
 }

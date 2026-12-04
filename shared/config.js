@@ -4,7 +4,7 @@ export const MAX_PLAYERS = 20;
 export const NPC_PER_TEAM = 10;
 // Bumped whenever server and client must change together. The client compares it with the server's and says so when the
 // server process is still running old code (i.e. it was not restarted after an update).
-export const BUILD = 24;
+export const BUILD = 27;
 // battlefields a room can be created on (the room keeps its map for as long as it lives)
 export const MAPS = { village: { name: '村庄', sub: '欧洲乡村 · 昼夜循环' }, bund: { name: '外滩 1950', sub: '上海 · 中山东一路与黄浦江' } };
 // Rifle or machine-gun rounds a house door takes before it falls apart (an explosion close by does it at once).
@@ -51,6 +51,15 @@ export const TANK = {
   gunMin: -0.14, gunMax: 0.34, radius: 2.7, respawn: 40, bayWait: 20, abandonReset: 120, enterRange: 6.5,
   half: [1.75, 1.25, 3.6],
 };
+// A driven tank runs soldiers over (server/crush.js). What counts is how fast the hull is moving into the soldier, in m/s (top speed is
+// TANK.maxSpeed, reverse TANK.reverseSpeed): under `minSpeed` it only shoves, from there the damage climbs from `minDamage` to `maxDamage`
+// (exponent `curve`), dealt at most once per `interval` seconds, and from `lethalSpeed` up every touch deals `lethalDamage`.
+// Own side is shoved aside but never hurt. body: soldier radius; top / below: how far above / under the tracks a soldier is still caught;
+// window: seconds of the driver's position reports the speed is measured over.
+export const CRUSH = {
+  minSpeed: 1.2, lethalSpeed: 7, minDamage: 10, maxDamage: 160, curve: 1.6, lethalDamage: 900, interval: 0.5,
+  body: 0.35, top: 2.2, below: 1.2, window: 0.2,
+};
 
 // Base stats of the first hero. Talents add onto these via computeStats().
 export const HEROES = {
@@ -69,10 +78,10 @@ export const HEROES = {
       killHeal: 0, blockHeal: 0,
     },
     abilities: [
-      { key: 'Q', id: 'shield', name: '能量盾', desc: '按住举盾：格挡正面子弹并反弹给射手。消耗护盾能量。' },
+      { key: 'Q', id: 'shield', name: '能量盾', desc: '按住举盾，挡下正面的子弹并反弹给射手。' },
       { key: 'E', id: 'dash', name: '突进打击', desc: '向准星方向高速突进，撞击路径上的敌人。' },
       { key: 'F', id: 'jump', name: '超级跳跃', desc: '腾空跃起，可跃上屋顶、跨越战壕。' },
-      { key: 'V', id: 'knife', name: '战术匕首', desc: '左手拔刀横切面前的敌人；从背后命中一刀必杀。一刀劈碎木门和窗板。' },
+      { key: 'V', id: 'knife', name: '战术匕首', desc: '近身一刀，从背后命中必杀步兵，还能劈碎木门木窗。' },
     ],
   },
 };

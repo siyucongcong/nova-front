@@ -6,6 +6,7 @@
 //   bolt 0..1      sniper: the bolt is being worked          pump 0..1   shotgun: the fore-end is being racked
 //   shell 0..1     shotgun: a shell is going in              spin 0..1   minigun: how fast the barrels turn
 //   firing         minigun: rounds are leaving               reload 0..1 pistols: both guns are down for fresh magazines
+//   cloak 1..0     pistols: cloaked, and how much of the cloak's time is left (-1: not cloaked)
 //   claw { t, side, heavy }, slam, roar, leap (each 0..1 or -1)          the beast's arms
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -14,6 +15,7 @@ import { ViewModel, armMeshes } from './viewmodel.js';
 import { GUNS, HERO_LOOK, partsOf } from './heroassets.js';
 import { poseArm, shoulderOf } from './characters.js';
 import { comfort } from '../comfort.js';
+import { ViewCloak } from './viewcloak.js';
 
 const seg = (p, a, b) => { const k = clamp((p - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const bump = (p, a, b, c, d) => seg(p, a, b) - seg(p, c, d);      // up between a and b, down again between c and d
@@ -123,7 +125,11 @@ class PistolView extends ViewModel {
     body.matrixAutoUpdate = false; body.matrix.copy(S).multiply(tpl.rifleModel).multiply(S).invert(); gl.add(body);
     this.flashL = this.flash.clone(); this.flashL.position.copy(this.flash.position); gl.add(this.flashL); this.flashL.visible = false;
     this.kickL = 0; this.kickVL = 0; this.flashTL = 0; this.slideT = 0; this.slideTL = 0; this.gp = [0, 0, 0, 0, 0, 0];
+    // under the cloak his own hands, pistols and blade are glass with a blue light running over it (viewcloak.js)
+    this.cloak = new ViewCloak(this.root, this.brass.map((b) => b.m));
   }
+  setVisible(v) { super.setVisible(v); if (!v) this.cloak.clear(); }
+  dispose() { super.dispose(); this.cloak.dispose(); }
   fire(o) {
     if (o && o.left) {
       this.kickVL += 1.15 * this.kickK; this.flashTL = 0.05; this.flashL.rotation.z = Math.random() * 6.28; this.flashL.scale.setScalar((0.75 + Math.random() * 0.6) * this.flashS); this.slideTL = 0.07;
@@ -155,6 +161,8 @@ class PistolView extends ViewModel {
     this.slideT -= dt; this.slideTL -= dt;
     if (this.parts.slide) this.parts.slide.position.z = this.slideT > 0 ? 0.022 : 0;
     this.slideL.position.z = this.slideTL > 0 ? 0.022 : 0;
+    // (the light is dimmer at night: the renderer's exposure runs from 0.6 by day to 0.95 in the dark)
+    this.cloak.update(dt, k.cloak >= 0, k.cloak >= 0 ? k.cloak : 1, st.time, a, 1 - 0.6 * clamp((this.gfx.renderer.toneMappingExposure - 0.6) / 0.35, 0, 1));
     void kick0;
   }
 }

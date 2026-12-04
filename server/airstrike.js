@@ -30,7 +30,7 @@ export function tickAirstrike(room) {
     // (the lane goes out rounded, so the carpet is built from the rounded one here as well: the browser must get the same bombs)
     const ev = ['as', 1, seed, startAt, r1(lane.ax), r1(lane.az), r1(lane.bx), r1(lane.bz)];
     k = st.strike = { id: ++st.count, ev, startAt, phase: 1, next: 0, ...planStrike(seed, makeLane(ev[4], ev[5], ev[6], ev[7]), room.world.bases) };
-    console.log(`[room ${room.code}] air raid #${k.id}: ${k.bombs.length} bombs from ${ev[4]},${ev[5]} to ${ev[6]},${ev[7]} in ${A.warning} s`);
+    console.log(`[room ${room.code}] air raid #${k.id}: ${k.sorties.length} aircraft, ${k.bombs.length} bombs over ${k.duration.toFixed(0)} s, from ${ev[4]},${ev[5]} to ${ev[6]},${ev[7]} in ${A.warning} s`);
   }
   if (k.phase === 1 && now >= k.startAt) { k.phase = 2; room.events.push(['as', 2, 0]); }
   // everyone learns of a raid once: all of them on the tick of the alert, late arrivals when they turn up

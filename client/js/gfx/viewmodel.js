@@ -8,25 +8,13 @@ import { damp, lerp, clamp } from '/shared/util.js';
 import { buildRifle, RIFLE, merge, prof, box, rbox } from './weapons.js';
 import { poseShieldArm } from './characters.js';
 import { comfort } from '../comfort.js';
+import { EnergyShield } from './shield.js';
 
 const GLOW = [0x39b8ff, 0xff5a36];
 const SIGHT_Y = RIFLE.sightY;
 
-const SHIELD_FRAG = /* glsl */`
-uniform float uTime, uHit, uEnergy; uniform vec3 uColor; varying vec2 vUv;
-float hexDist(vec2 p){ p = abs(p); return max(dot(p, vec2(0.5, 0.8660254)), p.x); }
-vec4 hexCoords(vec2 uv){ vec2 r = vec2(1.0, 1.7320508), h = r * 0.5; vec2 a = mod(uv, r) - h, b = mod(uv - h, r) - h; vec2 gv = dot(a, a) < dot(b, b) ? a : b; return vec4(gv, uv - gv); }
-void main(){
-  vec2 p = (vUv - 0.5) * 2.0; float d = hexDist(p.yx);
-  if (d > 0.985) discard;
-  vec4 hc = hexCoords(p * 6.5);
-  float line = smoothstep(0.07, 0.0, 0.5 - hexDist(hc.xy));
-  float rim = smoothstep(0.8, 0.985, d);
-  float pulse = 0.5 + 0.5 * sin(uTime * 3.0 - length(hc.zw) * 1.4);
-  float ripple = uHit * smoothstep(0.3, 0.0, abs(length(p) - (1.0 - uHit) * 1.3));
-  float a = (0.07 + line * 0.3 * (0.55 + 0.45 * pulse) + rim * 0.7 + ripple + uHit * 0.12) * mix(0.3, 1.0, uEnergy);
-  gl_FragColor = vec4(uColor * (0.7 + line + rim * 1.5 + ripple * 2.5) * a, 1.0);
-}`;
+// the shield as it is seen from behind it: 0.47 m ahead, a little left of the sight line (see update)
+const SHIELD_AP = 0.25, SHIELD_X = -0.11, SHIELD_Y = -0.035;
 
 // Split a skinned character into left-arm / right-arm meshes (triangles whose vertices follow that arm's bones).
 export function armMeshes(root) {
@@ -67,7 +55,7 @@ export class ViewModel {
     const G = opt.G || null;
     this.muzzleP = G ? G.muzzle : RIFLE.muzzle; this.ejectP = G ? G.eject : RIFLE.eject; this.sightY = G ? G.sightY : SIGHT_Y;
     this.hipP = G ? G.hip : [0.105, -0.125, -0.34]; this.adsP = G ? G.ads : [0, -SIGHT_Y, -0.165]; this.kickK = G ? G.kick : 1; this.lOff = G ? G.left : new THREE.Vector3();
-    this.flashS = opt.flashS || 1; this.kGrip = opt.meleeGrip ?? 0.06;
+    this.flashS = opt.flashS || (G && G.flash) || 1; this.kGrip = opt.meleeGrip ?? 0.06;
     const metal = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.46, metalness: 0.6, envMapIntensity: 0.55, normalMap: T.paint.normalMap, normalScale: new THREE.Vector2(0.2, 0.2) });
     const poly = new THREE.MeshStandardMaterial({ color: 0x0d0e0f, roughness: 0.74, metalness: 0.05, envMapIntensity: 0.35, normalMap: T.fabric.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) });
     const steel = new THREE.MeshStandardMaterial({ color: 0x3b3d40, roughness: 0.36, metalness: 0.85, envMapIntensity: 0.7 });
@@ -91,6 +79,9 @@ export class ViewModel {
       lens.renderOrder = 1;
       this.reticle = add(gun, new THREE.PlaneGeometry(0.017, 0.017).translate(0, SIGHT_Y, RIFLE.sightZ), new THREE.MeshBasicMaterial({ map: T.reticle, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: new THREE.Color(2.6, 2.6, 2.6) }));
       this.reticle.renderOrder = 2;
+    }
+    if (G && G.dot) {    // iron sights: a tritium bead on the front post, exactly on the sight line (screen centre while aiming)
+      this.sightDot = add(gun, new THREE.CircleGeometry(0.00085, 12).translate(G.dot.x, G.dot.y, G.dot.z), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 1.9, 0.45) }));
     }
     // muzzle flash
     this.flash = new THREE.Group(); this.flash.position.copy(this.muzzleP); this.flash.position.z -= 0.03; gun.add(this.flash);
@@ -132,13 +123,8 @@ export class ViewModel {
     this.shield = null;
     if (!opt.noShield) {
     const sh = (this.shield = new THREE.Group()); this.root.add(sh);
-    this.shieldU = { uTime: { value: 0 }, uHit: { value: 0 }, uEnergy: { value: 1 }, uColor: { value: new THREE.Color(GLOW[team]) } };
-    const plate = add(sh, new THREE.PlaneGeometry(0.8, 0.8), new THREE.ShaderMaterial({ uniforms: this.shieldU, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: SHIELD_FRAG, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    plate.renderOrder = 5;
-    const fr = [];
-    for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 + Math.PI / 6, r = 0.366; fr.push(new THREE.BoxGeometry(0.03, 0.016, 0.012).rotateZ(a + Math.PI / 2).translate(Math.cos(a) * r, Math.sin(a) * r, 0.004)); }
-    fr.push(new THREE.CylinderGeometry(0.03, 0.038, 0.02, 6).rotateX(Math.PI / 2).translate(0, 0, 0.014));
-    add(sh, merge(fr), metal);
+    const fx = (this.sfx = new EnergyShield(team, { apothem: SHIELD_AP, bulge: 0.03, front: -1, fp: true })); this.root.add(fx.group);      // the light itself (gfx/shield.js); beside the arm, not on it: shards stay where the shield stood
+    add(sh, new THREE.CylinderGeometry(0.03, 0.038, 0.02, 6).rotateX(Math.PI / 2).translate(0, 0, 0.014), metal);      // the projector in the palm
     add(sh, new THREE.CylinderGeometry(0.014, 0.014, 0.024, 6).rotateX(Math.PI / 2).translate(0, 0, 0.014), glowM);
     const body2 = SkeletonUtils.clone(tpl.scene); pose(body2);
     for (const m of armMeshes(body2, tpl).Right) m.visible = false;
@@ -167,8 +153,12 @@ export class ViewModel {
     this.gun.localToWorld(b.m.position.copy(this.ejectP)); this.root.worldToLocal(b.m.position);
     b.v.set(1.1 + Math.random() * 0.7, 0.9 + Math.random() * 0.5, 0.2 + Math.random() * 0.3); b.t = 0; b.m.visible = true; b.m.rotation.set(Math.random() * 6, Math.random() * 6, 0);
   }
-  dispose() { this.root.removeFromParent(); this.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose(); }); if (this.shield) this.shield.children[0].material.dispose(); }
-  shieldHit() { this.hit = 1; }
+  dispose() { this.root.removeFromParent(); this.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose(); }); if (this.sfx) this.sfx.dispose(); }
+  // from: where the round came from (world), if known — the ripple starts where its line of flight meets the shield
+  shieldHit(from) {
+    this.hit = 1; if (!this.sfx) return;
+    if (from) { const c = this.gfx.camera, v = this.tmp4.set(from.x, from.y + 1.2, from.z); c.updateMatrixWorld(); c.worldToLocal(v); v.x -= SHIELD_X; v.y -= SHIELD_Y; this.sfx.hitFrom(v); } else this.sfx.hitFrom(null);
+  }
   landKick(v) { this.land = Math.min(0.06, v * 0.006); }
 
   // st: { ads, sprint, shield, speed, onGround, reload (0..1 or -1), vault (0..1 or -1), melee (0..1 or -1), dYaw, dPitch, energy, time }
@@ -289,11 +279,17 @@ export class ViewModel {
     // shield
     const S = this.shield;
     if (!S) return;
-    S.visible = sh > 0.02;
-    S.position.set(lerp(-0.45, -0.12, sh) + bx * 0.6, lerp(-0.5, -0.03, sh) + by * 0.6 - this.land, lerp(-0.2, -0.47, sh) + this.hit * 0.03);
-    S.rotation.set(lerp(-0.5, 0.02, sh), lerp(0.9, 0.16, sh) + this.swayX * 0.5, lerp(0.5, 0.03, sh));
+    const fx = this.sfx, G = fx.group;
+    if (this.wasShield && !st.shield && st.energy < 0.02) fx.break();      // lowered because the energy ran out: it shatters
+    this.wasShield = st.shield;
+    fx.update(dt, st.time, st.shield, st.energy);
     this.hit = damp(this.hit, 0, 5, dt);
-    this.shieldU.uTime.value = st.time; this.shieldU.uHit.value = this.hit; this.shieldU.uEnergy.value = st.energy;
+    for (const [o, k] of [[S, sh], [G, fx.brk >= 0 ? 1 : sh]]) {
+      o.position.set(lerp(-0.45, SHIELD_X, k) + bx * 0.6, lerp(-0.5, SHIELD_Y, k) + by * 0.6 - this.land, lerp(-0.2, -0.47, k) + this.hit * 0.03);
+      o.rotation.set(lerp(-0.5, 0.02, k), lerp(0.9, 0.16, k) + this.swayX * 0.5, lerp(0.5, 0.03, k));
+    }
+    S.visible = sh > 0.02; G.visible = fx.busy;
+    fx.u.uClear.value.set(-SHIELD_X / SHIELD_AP, -SHIELD_Y / SHIELD_AP, 0.62);      // the crosshair, in the shield's own measure: it stays quiet there
   }
 
   // World-space point that lines up on screen with the rifle muzzle (the weapon uses its own FOV).

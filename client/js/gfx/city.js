@@ -1,6 +1,6 @@
 // The Bund's own scenery: everything that is specific to the Shanghai map and is not plain boxes from the world generator.
 //   near:  trams, motor cars, rickshaws, tarpaulined cargo, benches, kiosks, bollards, tram wires, laundry in the lilong,
-//          shop signs and neon, the customs-house clocks
+//          the customs-house clocks (the shop signs and neon are hd/signs.js)
 //   water: the Huangpu and Suzhou Creek, sampans and lighters at the quay, junks and freighters out in the stream
 //   far:   Pootung's godowns and chimneys across the river, the Garden Bridge and the big brick mansion block north of the
 //          creek, the Bund running on south, the roofs and towers of the city to the west
@@ -18,6 +18,8 @@ import { hdCargo } from './hd/cargo.js';
 import { hdFurniture } from './hd/furniture.js';
 import { hdBroadleaf, leafMaterial } from './hd/trees.js';
 import { junkParts, freighterParts, sailMaterial } from './hd/ships.js';
+import { hdSigns } from './hd/signs.js';
+import { hdLilong } from './hd/lilong.js';
 
 const clean = (g) => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(k)) n.deleteAttribute(k); return n; };
 const mg = (list) => mergeGeometries(list.map(clean));
@@ -85,7 +87,7 @@ export function createCity(world, T, gfx, M) {
     inst(mg(tarp), std({ map: T.fabric.map, normalMap: T.fabric.normalMap, color: 0xffffff, roughness: 0.95 }), P.cargo, (it, i, im) => { sc(it); im.setColorAt(i, col.setRGB(...TC[i % 3], THREE.SRGBColorSpace)); });
     inst(mg(rope), std({ color: 0x8a7a58, roughness: 1 }), P.cargo, sc, false);
   }
-  if (hd) hdFurniture({ inst, P, M, aniso: Math.min(8, gfx.maxAniso || 4) });      // modelled benches, kiosks, bollards and tram poles (hd/furniture.js)
+  if (hd) hdFurniture({ inst, P, M, aniso: Math.min(8, gfx.maxAniso || 4), gfx });      // modelled benches, kiosks, bollards and tram poles (hd/furniture.js)
   else {
     inst(mg([B(1.8, 0.06, 0.42, 0, 0.44, 0), B(1.8, 0.36, 0.05, 0, 0.72, 0.2), B(0.06, 0.44, 0.4, -0.8, 0.22, 0), B(0.06, 0.44, 0.4, 0.8, 0.22, 0), B(0.05, 0.5, 0.05, -0.8, 0.66, 0.2), B(0.05, 0.5, 0.05, 0.8, 0.66, 0.2)]), std({ map: T.planks.map, color: 0x3f5a46, roughness: 0.8 }), P.bench);
     inst(mg([B(2.2, 2.1, 2.0, 0, 1.05, 0), B(2.6, 0.12, 2.5, 0, 2.2, 0), B(2.0, 0.06, 0.5, 0, 0.98, 1.2)]), std({ map: T.planks.map, color: 0x35513f, roughness: 0.8 }), P.kiosk);
@@ -99,46 +101,12 @@ export function createCity(world, T, gfx, M) {
     if (!hd) inst(mg([CY(0.11, 0.08, 6.6), B(0.07, 0.07, 3.6, 0, 6.0, 0), B(0.05, 0.3, 0.05, 0, 5.85, -1.4), B(0.05, 0.3, 0.05, 0, 5.85, 1.5)]), dark, posts);
     const wires = [B(250, 0.025, 0.025, 0, YV + 5.75, 3.6), B(250, 0.025, 0.025, 0, YV + 5.75, 6.5)];
     add(mg(wires), dark, false);
-    // lilong: bamboo poles across the lane with the washing out
-    const lanes = P.pole.filter((p) => p.kind === 'laundry'), bamboo = [], cloth = [], cc = [];
-    for (const l of lanes) for (let i = 0; i < 4; i++) {
-      const z = l.z - 4.5 + i * 3 + rnd(), y = l.y + rnd() * 1.6;
-      bamboo.push(B(3.3, 0.05, 0.05, l.x, y, z));
-      for (let j = 0; j < 4; j++) { const w = 0.45 + rnd() * 0.3, h = 0.6 + rnd() * 0.6, g = new THREE.PlaneGeometry(w, h).translate(l.x - 1.2 + j * 0.8, y - h / 2 - 0.03, z); cloth.push(g); const k = [[0.86, 0.84, 0.78], [0.45, 0.55, 0.7], [0.75, 0.42, 0.38], [0.5, 0.6, 0.5]][(i + j * 3) % 4]; for (let v = 0; v < 6; v++) cc.push(...k); }
-    }
-    if (bamboo.length) { add(mg(bamboo), std({ color: 0xb49a5a }), false); const g = mg(cloth); g.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); add(g, std({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 }), false); }
+    // lilong: the washing on bamboo poles, the water vats, the doors and what stands against the walls (hd/lilong.js)
+    hdLilong({ world, inst, add, d, low: !hd });
   }
 
-  // ================================================================ signs: one atlas of name boards, lit ones glow after dark
-  {
-    const SZ = 2048, cv = document.createElement('canvas'); cv.width = cv.height = SZ; const g = cv.getContext('2d');
-    const PAL = [['#17130f', '#e2c36a'], ['#15301f', '#ecd9a0'], ['#7c1a16', '#f3ead6'], ['#101d33', '#e9eef2']], FONT = '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "NSimSun", "Microsoft YaHei", serif';
-    g.fillStyle = '#000'; g.fillRect(0, 0, SZ, SZ);
-    const plain = [], neon = []; let cx = 0, cy = 0, rowH = 0;
-    for (const s of [...world.signs.filter((s) => !s.v), ...world.signs.filter((s) => s.v)]) {      // boards first, then the hanging signs: rows of one height pack tightly
-      const v = !!s.v, ph = v ? Math.min(230, Math.round(48 * (s.h / s.w))) : 48, pw = v ? 48 : Math.min(400, Math.round(48 * (s.w / s.h)));
-      if (cx + pw + 2 > SZ) { cx = 0; cy += rowH + 2; rowH = 0; }
-      if (cy + ph > SZ) break;
-      rowH = Math.max(rowH, ph);
-      const [bg, fg] = PAL[s.c % 4];
-      g.fillStyle = bg; g.fillRect(cx, cy, pw, ph); g.strokeStyle = fg; g.lineWidth = 2; g.strokeRect(cx + 3, cy + 3, pw - 6, ph - 6);
-      g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const chars = [...s.text], n = chars.length;
-      if (v) { const fs = Math.min(36, (ph - 14) / n); g.font = `900 ${fs}px ${FONT}`; chars.forEach((c, i) => g.fillText(c, cx + pw / 2, cy + 7 + (ph - 14) * ((i + 0.5) / n))); }
-      else { const fs = Math.min(32, (pw - 18) / n); g.font = `900 ${fs}px ${FONT}`; chars.forEach((c, i) => g.fillText(c, cx + 9 + (pw - 18) * ((i + 0.5) / n), cy + ph / 2 + 2)); }
-      const geo = new THREE.PlaneGeometry(s.w, s.h), uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (cx + uv.getX(i) * pw) / SZ, 1 - (cy + (1 - uv.getY(i)) * ph) / SZ);
-      geo.rotateY(s.yaw).translate(s.x, s.y, s.z);
-      (s.neon ? neon : plain).push(geo);
-      if (v) (s.neon ? neon : plain).push(B(0.06, s.h + 0.1, 0.06).rotateY(s.yaw).translate(s.x, s.y, s.z));       // the iron it hangs from
-      cx += pw + 2;
-    }
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, gfx.maxAniso || 4);
-    // (a board hangs a few centimetres in front of its wall: the depth offset keeps the two apart at any distance)
-    const PO = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 };
-    if (plain.length) add(mg(plain), glow(std({ map: tex, emissiveMap: tex, emissive: new THREE.Color(1, 0.92, 0.8), emissiveIntensity: 0, side: THREE.DoubleSide, roughness: 0.7, ...PO }), 0.35), false);
-    if (neon.length) add(mg(neon), glow(std({ map: tex, emissiveMap: tex, emissive: new THREE.Color(1, 0.75, 0.6), emissiveIntensity: 0, side: THREE.DoubleSide, roughness: 0.5, ...PO }), 2.6), false);
-  }
+  // ================================================================ signs: name boards, hanging signs, neon, posters (hd/signs.js; the lettering is artwork)
+  const signs = hdSigns({ world, gfx, add }); for (const pair of signs.night) night.push(pair);
 
   // ================================================================ the customs-house clocks
   const hands = [];
@@ -295,6 +263,7 @@ export function createCity(world, T, gfx, M) {
     group,
     update(time, n, phase, cam) {
       for (const [m, k] of night) m.emissiveIntensity = k * n * (k > 2 ? 0.86 + 0.14 * Math.sin(time * 11) * Math.sin(time * 3.7) : 1);
+      signs.update(n, time);
       if (hdWater) hdWater.update(time, n); else waterN.offset.set(time * 0.006, time * 0.011);
       const h = clockOf(phase ?? 0.2), ah = -((h % 12) / 12) * Math.PI * 2, am = -(h % 1) * Math.PI * 2;
       for (const [hh, mm] of hands) { hh.rotation.z = ah; mm.rotation.z = am; }

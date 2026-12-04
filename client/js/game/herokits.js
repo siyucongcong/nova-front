@@ -541,12 +541,12 @@ class PhantomKit extends Kit {
     super(game, id);
     this.view = makeView(game, id, team); this.views.push(this.view);
     this.silent = true; this.cross = true; this.left = false; this.cloakT = 0; this.cloakMax = 1; this.blinks = new Charges(); this.mark = null;
-    this.viewState = { reload: -1 };
+    this.viewState = { reload: -1, cloak: -1 };
   }
   spawn(pl) { super.spawn(pl); this.blinks.reset(this.st.blinkCharges); this._clear(); }
   dead() { this._clear(); }
   stow() { this._clear(); }
-  _clear() { this.cloakT = 0; this.mark = null; this.H.ui.cloak(false); }
+  _clear() { this.cloakT = 0; this.mark = null; this.viewState.cloak = -1; this.H.ui.cloak(false); }
   hc(name, v) { if (name === 'blink') this.blinks.n = Math.min(this.st.blinkCharges, this.blinks.n + 1); else super.hc(name, v); }
   onEvent(what, e) {
     if (what === 'cloak') { if (e[3]) { this.cloakT = this.cloakMax = e[4]; } else this.cloakT = 0; }
@@ -564,6 +564,7 @@ class PhantomKit extends Kit {
     if (this.cloakT > 0) this.cloakT -= dt;
     H.ui.cloak(this.cloakT > 0, this.cloakT / this.cloakMax);
     this.viewState.reload = pl.reloadT >= 0 ? pl.reloadT / pl.reloadDur : -1;
+    this.viewState.cloak = this.cloakT > 0 ? this.cloakT / this.cloakMax : -1;      // his own hands and pistols go see-through (gfx/viewcloak.js)
     if (input.pressed('KeyQ') && this.can('cloak') && this.cloakT <= 0) this.cast('cloak', st.cloakCd);
     // ---- E: blink the way he is moving (straight ahead when standing), as far as nothing solid is in the way
     if (input.pressed('KeyE') && this.silenceT <= 0 && !pl.vault) {

@@ -7,6 +7,7 @@
 // The buildings are loose, down-scaled impressions of the famous fronts (a domed bank, a customs house with a clock tower,
 // a club, a brick hotel, an Art Deco block under a green pyramid), not surveys of them.
 import { mulberry32 } from './util.js';
+import { lilongBuild, lilongRoute } from './lilong.js';
 
 export const BUND = { QZ: 36, WL: -0.35, BED: -2.2, DECK: 0.3, SHORE: 560, CREEK0: 131, CREEK1: 172, NANJING: [42, 54] };
 // ground level everywhere, in and far beyond the playable grid: the city is flat, the river and the creek are cut into it
@@ -14,11 +15,12 @@ export const bundHeight = (x, z) => ((z > BUND.QZ + 0.6 && z < BUND.SHORE) || (x
 
 export function bundSetup(k) {
   const { H, mud, pieces, colliders, props, buildings, lamps, doors, windows, trees, KIND, NC, YV } = k;
-  const rnd = mulberry32(k.seed + 1950), P = YV + 0.03, FL = YV + 0.2, { QZ, WL, BED, DECK } = BUND;
+  let drawn = 0;                              // how many numbers of this map's own stream have been used (see the lilong)
+  const rnd0 = mulberry32(k.seed + 1950), rnd = () => (drawn++, rnd0()), P = YV + 0.03, FL = YV + 0.2, { QZ, WL, BED, DECK } = BUND;
   k.forCells(-999, -999, 999, 999, (x, z, i) => { H[i] = bundHeight(x, z); mud[i] = H[i] < 0 ? 0.9 : 0.72; });
 
-  const signs = [], clocks = [], walk = [], lawns = [];
-  Object.assign(props, { tram: [], car: [], rickshaw: [], cargo: [], bench: [], kiosk: [], bollard: [], pole: [] });
+  const signs = [], cases = [], clocks = [], walk = [], lawns = [], bills = [], posts = [], deco = [];
+  Object.assign(props, { tram: [], car: [], rickshaw: [], cargo: [], bench: [], kiosk: [], bollard: [], pole: [], vat: [] });
 
   const F = k.mkFrame(0, 0, 0, 0);          // world coordinates, absolute heights
   const box = (m, x0, x1, y0, y1, z0, z1, o) => k.addBox(F, m, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, o);
@@ -87,7 +89,7 @@ export function bundSetup(k) {
     for (const z of [2.9, 4.3, 5.7, 7.1]) box('metalDark', -127, 127, P, P + 0.02, z - 0.035, z + 0.035, NC);      // tram rails
     pave('paving', -127, 127, -10, -6); pave('paving', -127, 127, 16, 19.6); pave('paving', -127, 127, 28.4, 35.9);
     box('stoneTrim', -127, 127, P, P + 0.1, -6.2, -6, NC); box('stoneTrim', -127, 127, P, P + 0.1, 16, 16.2, NC);
-    pave('cobble', -127, 127, -48, -40);
+    pave('asphalt', 42, 54, -90, -40);       // Nanking Road, on west past the barricade (the lanes pave themselves: shared/lilong.js)
     const STREETS = [[-104, -100], [-78, -73], [-50, -42], [14, 22], [42, 54], [73, 78], [100, 104]];
     for (const [a, b] of STREETS) pave(b - a > 6 ? 'asphalt' : 'cobble', a, b, -40, -10);
     // promenade: lawns between the cross paths that lead to the jetties
@@ -143,7 +145,7 @@ export function bundSetup(k) {
       cornice('stoneTrim', x0, x1, z0, z1, YV + 5.5, 0.4, 0.3); cornice('stoneTrim', x0, x1, z0, z1, top, 0.7, 0.6);
       for (const x of [x0 + 2.4, x1 - 2.4]) { col('stucco', x, z1 - 2.4, top, top + 3, 1.9, false, 1.9); dome('copper', x, top + 3, z1 - 2.4, 2.0, 2.4); pieces.push({ k: 'pole', m: 'metalDark', x, y: top + 5.2, z: z1 - 2.4, r: 0.05, h: 2 }); }
       box('stoneTrim', -64.5, -58.5, P, FL, z1, z1 + 0.9);
-      sign(-61.5, YV + 5.0, z1 + 0.36, 0, 5, 0.7, '浦江总会', 1);
+      sign(-61.5, YV + 4.95, z1 + 0.05, 0, 5, 0.7, '浦江总会', 1);
     }
     // ---- the bank (grey granite, colonnade, dome): one great banking hall
     {
@@ -237,7 +239,7 @@ export function bundSetup(k) {
       for (let i = 0; i < 6; i++) cornice('stoneTrim', x0, x1, z0, z1, YV + 8.1 + i * 3.15, 0.24, 0.08);
       cornice('stoneTrim', x0, x1, z0, z1, top, 0.7, 0.6);
       for (const x of [x0 + 2, x1 - 2]) { box('brick', x - 1.8, x + 1.8, top, top + 3, z1 - 3.8, z1 - 0.2, NC); pieces.push({ k: 'pyr', m: 'tile', x, y: top + 3, z: z1 - 2, w: 4.4, h: 2.8 }); }
-      sign(32, U + 3.2, z1 + 0.08, 0, 6, 0.8, '滨江饭店', 2); sign(42.9, YV + 7, -12.5, 0, 1.0, 4.2, '咖啡', 3, { v: 1, neon: 1 });
+      sign(32, U + 3.2, z1 + 0.08, 0, 6, 0.8, '滨江饭店', 2); sign(42.9, YV + 6.6, -11, 0, 1.0, 4.2, '咖啡', 3, { v: 1, neon: 1, wx: -0.9 });
     }
     // ---- the deco block under the green pyramid: an arcade right through it, a side passage to Nanking Road, two shops
     {
@@ -253,7 +255,11 @@ export function bundSetup(k) {
       box('granite', 66.17, x1 - t, FL, C, -28, z1 - t);                                                               // solid beside the arcade, north-east
       box('woodDark', 55, 58.6, FL, FL + 1.05, -19.6, -18.9); box('planksDark', 54.6, 55, FL, FL + 2.1, -22.5, -12, NC); crate(59.6, FL, -12.2, 0.9);
       box('woodDark', 67.2, 71.4, FL, FL + 1.05, -34.2, -33.5); box('planksDark', 72.1, 72.5, FL, FL + 2.1, -38.5, -29, NC); crate(71.6, FL, -30, 1); crate(67.4, FL, -38.6, 0.8);
-      for (const z of [-34, -22, -14]) { box('glass', 61.2, 61.28, FL + 0.9, FL + 2.7, z - 1.4, z + 1.4, NC); box('glass', 65.72, 65.8, FL + 0.9, FL + 2.7, z - 2.6, z - 0.2, NC); }
+      // shop showcases along the arcade: a board let into the wall here, the frame, glass and bills are the client's (hd/signs.js). Each stands clear of the doorways.
+      for (const [at, out, z, w] of [[61.175, 1, -34, 2.8], [61.175, 1, -21.6, 2.8], [61.175, 1, -12.7, 2.6], [65.825, -1, -36.2, 2.4], [65.825, -1, -23.4, 2.4], [65.825, -1, -15.4, 2.4]]) {
+        box('woodDark', Math.min(at - out * 0.06, at + out * 0.03), Math.max(at - out * 0.06, at + out * 0.03), FL + 0.9, FL + 2.7, z - w / 2, z + w / 2, NC);
+        cases.push({ x: at, z, y0: FL + 0.9, y1: FL + 2.7, w, out });
+      }
       lamp(63.5, C - 0.3, -15, 1.3); lamp(63.5, C - 0.3, -25, 1.3); lamp(63.5, C - 0.3, -35, 1.3); lamp(57.5, C - 0.4, -17, 1); lamp(69.5, C - 0.4, -34, 1);
       box('granite', x0, x1, C, top, z0, z1);
       rows('x', z1, 1, x0 + 0.6, x1 - 0.6, floors(YV + 6.3, 10, 3.3), { bay: 2.7, w: 1.1, h: 2.0, piers: 'granite', pw: 0.5, lit: 0.36 });
@@ -262,7 +268,7 @@ export function bundSetup(k) {
       box('granite', 57.5, 69.5, top, top + 7.5, -22, z1); rows('x', z1, 1, 58, 69, floors(top + 1.2, 2, 3.1), { bay: 2.7, w: 1.1, piers: 'granite', pw: 0.5 }); cornice('stoneTrim', 57.5, 69.5, -22, z1, top + 7.5, 0.5, 0.35);
       pieces.push({ k: 'pyr', m: 'copper', x: 63.5, y: top + 8, z: -16, w: 12.6, h: 13.5 }); pieces.push({ k: 'pole', m: 'metalDark', x: 63.5, y: top + 21.3, z: -16, r: 0.07, h: 5 });
       colliders.push({ t: 0, x: 63.5, z: -16, y0: top + 7.5, y1: top + 21, hx: 5, hz: 5, c: 1, s: 0, k: KIND.METAL });
-      sign(63.5, FL + 4.6, z1 + 0.06, 0, 6, 0.75, '华安大厦', 1); sign(53.1, YV + 9, -14, 0, 1.1, 5.4, '百货公司', 0, { v: 1, neon: 1 });
+      sign(63.5, FL + 4.6, z1 + 0.06, 0, 6, 0.75, '华安大厦', 1); sign(53.1, YV + 9, -14, 0, 1.1, 5.4, '百货公司', 0, { v: 1, neon: 1, wx: 0.9 });
     }
     // ---- the rest of the front, behind the two camps: solid blocks that keep the wall of facades unbroken
     for (const [x0, x1, h, m, kind] of [[-124, -104, 28, 'stucco', 0], [-100, -78, 26, 'granite', 1], [78, 100, 31, 'granite', 2], [104, 124, 23, 'stucco', 0]]) {
@@ -280,63 +286,56 @@ export function bundSetup(k) {
       else { box(m, x0 + 4, x1 - 4, YV + h, YV + h + 3.2, -34, -14, NC); cornice('stoneTrim', x0 + 4, x1 - 4, -34, -14, YV + h + 3.2, 0.4, 0.4); }
     }
 
-    // ================================================================ the back street: shophouses and lilong
+    // ================================================================ the lilong: the alley quarter behind the big houses
+    // (shared/lilong.js lays out and builds the lanes; what stands on Nanking Road is built here)
     {
-      const GAPS = [[-97, -93.8, '德安里'], [-32.6, -29.4, '福康里'], [5, 8.2, '永吉里'], [42, 54, null], [88, 91.2, '同和里']], SHOPS = [-62, -18, 28, 66];
-      const MATS = ['brickG', 'brick', 'plasterY', 'brickG', 'plaster', 'brickG', 'plasterR'], NAMES = ['同福茶庄', '瑞昌钟表', '协和药房', '永丰米号', '德兴面馆', '大东旅社', '华美照相', '鸿运典当', '百乐咖啡', '万国书报', '金鼎烟行', '美亚百货', '天禄茶楼', '沪江布庄', '和记五金', '新光理发', '老宝成银楼', '泰昌南货'];
-      let ni = 0, ui = 0;
-      const unit = (a, b) => {
-        const h = 7.4 + ((ui * 37) % 4) * 0.9, m = MATS[ui % MATS.length], roof = ui % 3 ? 'tile' : 'slate', cx = (a + b) / 2, shop = SHOPS.find((s) => s > a + 3.4 && s < b - 3.4);
-        ui++;
-        buildings.push({ kind: 'shop', x: cx, z: -55, yaw: 0, w: b - a, d: 14, y0: YV });
-        if (shop !== undefined) {       // one room open to the street, plank door and shuttered window
-          room(m, shop - 3.4, shop + 3.4, -54.6, -48, FL, FL + 3.0, 0.4, { e: [D(shop - 1.6), Wn(shop + 1.3, FL, 1.8)], s: [], n: [] });
-          box(m, a, shop - 3.4, YV, YV + h, -62, -48); box(m, shop + 3.4, b, YV, YV + h, -62, -48); box(m, shop - 3.4, shop + 3.4, YV, YV + h, -62, -54.8); box(m, shop - 3.4, shop + 3.4, FL + 3.0, YV + h, -54.8, -48);
-          box('woodDark', shop - 2.9, shop + 0.6, FL, FL + 1.05, -52.9, -52.3); box('planksDark', shop - 3, shop + 3, FL, FL + 2.2, -54.35, -54.05, NC); crate(shop + 2.4, FL, -53.4, 0.9); lamp(shop, FL + 2.7, -51.3, 1.1);
-        } else box(m, a, b, YV, YV + h, -62, -48);
-        k.gableRoof(k.mkFrame(cx, -55, 0, YV), 0, YV, roof, m, b - a - 0.3, 14, h, 2.5, 0.3, 0.5);       // (gable ends flush with the unit's own side walls: two neighbours never share one slab)
-        // street front: shop bays below (dark openings, a name board), shuttered windows above
-        const n = Math.max(1, Math.round((b - a) / 3.6)), st = (b - a) / n;
-        for (let i = 0; i < n; i++) {
-          const c = a + st * (i + 0.5);
-          if (shop === undefined || Math.abs(c - shop) > 3.6) { put('planksDark', 'x', -48, 1, c, YV + 1.4, 0.03, st - 0.9, 2.5, 0.06); put('winDark', 'x', -48, 1, c, YV + 1.6, 0.09, st - 1.9, 1.5, 0.06); }
-          put('woodDark', 'x', -48, 1, c, YV + 2.95, 0.12, st - 0.5, 0.5, 0.1); sign(c, YV + 2.95, -47.8, 0, st - 0.9, 0.42, NAMES[ni++ % NAMES.length], ni % 4);
-          if (i % 2 === 0) sign(c + st * 0.42, YV + 5.2, -47.3, Math.PI / 2, 0.62, 2.4, NAMES[(ni * 5 + 3) % NAMES.length].slice(0, 4), (ni + 1) % 4, { v: 1, neon: i % 4 === 0 });
-          for (let y = YV + 4.3; y < YV + h - 1.6; y += 2.9) { put(rnd() < 0.3 ? 'winLit' : 'winDark', 'x', -48, 1, c, y + 0.7, 0.03, 1.1, 1.4, 0.06); for (const s of [-1, 1]) put('shutter', 'x', -48, 1, c + s * 0.85, y + 0.7, 0.05, 0.5, 1.45, 0.05); put('stoneTrim', 'x', -48, 1, c, y - 0.08, 0.08, 1.5, 0.12, 0.16); }
-        }
-        if (ui % 2) put('awning', 'x', -48, 1, cx, YV + 2.55, 0.72, Math.min(b - a - 1.5, 7), 0.06, 1.36);
-      };
-      let x = -128;
-      for (const [ga, gb, name] of [...GAPS, [128, 128, null]]) {
-        while (x < ga - 0.5) { const rest = ga - x; let w = rest < 26 ? (rest > 17 ? rest / 2 : rest) : 13 + ((ui * 53) % 7); const s = SHOPS.find((s) => x + w > s - 7.8 && x + w < s + 3.8); if (s !== undefined) w = s + 3.8 - x; unit(x, x + w); x += w; }
-        if (name) {     // a lilong: a cobbled dead end behind a stone gate
-          pave('cobble', ga, gb, -62, -48); box('brickG', ga, gb, YV, YV + 6, -62.4, -62);
-          box('stoneTrim', ga - 0.05, ga + 0.4, YV, YV + 3.4, -48.5, -47.94); box('stoneTrim', gb - 0.4, gb + 0.05, YV, YV + 3.4, -48.5, -47.94); box('stoneTrim', ga, gb, YV + 3.0, YV + 4.2, -48.5, -47.94, NC);      // (6 cm proud of the house fronts)
-          sign((ga + gb) / 2, YV + 3.6, -47.91, 0, gb - ga - 0.6, 0.6, name, 1);
-          crate(ga + 0.8, YV, -57.5, 0.9); k.addBarrel(gb - 0.6, -52); props.pole.push({ x: (ga + gb) / 2, y: YV + 4.6, z: -55, len: 12, kind: 'laundry' });
-          lamps.push({ x: (ga + gb) / 2, y: YV + 3.2, z: -51, i: 0.9 }); box('lampN', ga + 0.42, ga + 0.7, YV + 3.0, YV + 3.2, -49.2, -48.9, NC);
-        }
-        x = gb;
-      }
-      // Nanking Road runs on west between its shop fronts; a barricade closes it a few houses in
-      pave('asphalt', 42, 54, -90, -48);
+      const NAMES = ['同福茶庄', '瑞昌钟表', '协和药房', '永丰米号', '德兴面馆', '大东旅社', '华美照相', '鸿运典当', '百乐咖啡', '万国书报', '金鼎烟行', '美亚百货', '天禄茶楼', '沪江布庄', '和记五金', '新光理发', '老宝成银楼', '泰昌南货'];
+      const from = drawn, names = { i: 0 };
+      lilongBuild(k, { F, box, put, pave, sign, room, D, Wn, lamp, P, FL, NAMES, names, bills, posts, deco });
+      let ni = names.i;
+      // Nanking Road runs on west between its shop fronts; a barricade closes it a few houses in. The two tall houses that
+      // line it there carry the shop fronts, the windows and the signs; the lanes run round their backs.
+      const NZ = -63.8, NL = NZ + 90, NM = (-90 + NZ) / 2, st = (NZ - 0.4 + 88) / 7;
       for (const [fx, out] of [[42, 1], [54, -1]]) {
-        rows('z', fx, out, -88, -49, [YV + 4.4, YV + 7.3], { bay: 3.4, lit: 0.4 });
-        for (let z = -86; z < -50; z += 5.2) { put('planksDark', 'z', fx, out, z, YV + 1.4, 0.03, 4, 2.5, 0.06); sign(fx + out * 0.14, YV + 3.05, z, out * Math.PI / 2, 4, 0.5, NAMES[ni++ % NAMES.length], ni % 4); sign(fx + out * 0.75, YV + 6, z + 2.2, 0, 0.7, 3.2, NAMES[(ni * 7) % NAMES.length].slice(0, 4), (ni + 2) % 4, { v: 1, neon: 1 }); }
+        rows('z', fx, out, -88, NZ - 0.4, [YV + 4.4, YV + 7.3], { bay: 3.4, lit: 0.4 });
+        for (const [z, w] of [[-86, 4], [-80.8, 4], [-75.6, 4], [-70.4, 4], [-66.1, 3]]) {
+          put('planksDark', 'z', fx, out, z, YV + 1.4, 0.03, w, 2.5, 0.06); sign(fx + out * 0.14, YV + 3.05, z, out * Math.PI / 2, w, 0.5, NAMES[ni++ % NAMES.length], ni % 4);
+          if (w > 3) sign(fx + out * 0.75, YV + 5.4, -88 + st * Math.round((z + 2.2 + 88) / st), 0, 0.7, 3.2, NAMES[(ni * 7) % NAMES.length].slice(0, 4), (ni + 2) % 4, { v: 1, neon: 1, wx: -out * 0.75 });      // (the hanging sign: on the pier between two windows of the row above, below the lowest eave)
+        }
+      }
+      for (const [x0, x1, m, top] of [[36, 42, 'brick', YV + 11.0], [54, 62.3, 'plasterY', YV + 11.6]]) {
+        const fx = x0 < 42 ? 42 : 54, out = x0 < 42 ? 1 : -1, bx = x0 < 42 ? x0 : x1;
+        box(m, x0, x1, YV, top, -90, NZ);
+        colliders.push({ t: 0, x: (x0 + x1) / 2, z: NM, y0: top, y1: top + 0.1, hx: (x1 - x0) / 2, hz: NL / 2, c: 1, s: 0, k: KIND.STONE });
+        buildings.push({ kind: 'shop', x: (x0 + x1) / 2, z: NM, yaw: 0, w: x1 - x0, d: NL, y0: YV });
+        put('stoneTrim', 'z', fx, out, NM, YV + 3.84, 0.06, NL - 0.04, 0.2, 0.12); put('stoneTrim', 'z', fx, out, NM, top - 0.2, 0.16, NL - 0.04, 0.5, 0.32);
+        box('slate', x0 - 0.05, x1 + 0.05, top, top + 0.1, -90.05, NZ + 0.05, NC);
+        // the end on the main lane and the back on the side lane: windows, a kitchen door, a rain pipe
+        rows('x', NZ, 1, x0 + 0.4, x1 - 0.4, [YV + 4.4, YV + 7.3], { bay: 2.8, w: 1.1, h: 1.6, lit: 0.35 });
+        put('stoneTrim', 'x', NZ, 1, (x0 + x1) / 2, YV + 3.84, 0.06, x1 - x0 - 0.04, 0.2, 0.12);
+        put('planksDark', 'x', NZ, 1, (x0 + x1) / 2 - out * 1.2, YV + 1.08, 0.03, 0.9, 2.1, 0.06); put('stoneTrim', 'x', NZ, 1, (x0 + x1) / 2 - out * 1.2, YV + 2.22, 0.05, 1.2, 0.16, 0.1);
+        rows('z', bx, -out, -72.6, NZ - 0.6, [YV + 4.4, YV + 7.3], { bay: 2.8, w: 1.0, h: 1.5, lit: 0.3 });
+        put('planksDark', 'z', bx, -out, -68.2, YV + 1.08, 0.03, 0.9, 2.1, 0.06); put('stoneTrim', 'z', bx, -out, -68.2, YV + 2.22, 0.05, 1.2, 0.16, 0.1);
+        pieces.push({ k: 'pole', m: 'metalDark', x: bx - out * 0.08, y: YV, z: NZ - 0.3, r: 0.05, h: top - YV - 0.3 });
+        bills.push({ kind: 'bill', ax: 'x', at: NZ, out: 1, c: (x0 + x1) / 2 + out * 0.9, y: YV + 1.7, w: 0.6 }, { kind: 'bill', ax: 'x', at: NZ, out: 1, c: (x0 + x1) / 2 + out * 1.62, y: YV + 1.78, w: 0.6 });
       }
       k.addSandbagRow(42.6, -57.5, 47.2, -57.5, 4); k.addSandbagRow(48.8, -57.5, 53.4, -57.5, 4); k.addSandbagRow(46.4, -60, 49.6, -60, 3);
-      props.tram.push({ x: 48, y: P, z: -65.5, yaw: 0.06, wreck: 1 }); k.pushBoxCollider(48, P + 1.6, -65.5, 10.2, 3.2, 2.4, 0.06, KIND.METAL);
-      // second row of roofs behind, out of reach: just mass and tiles
-      for (let a = -128, i = 0; a < 128; i++) { const w = 18 + ((i * 29) % 9), b = Math.min(128, a + w); if (!(a < 54 && b > 42)) { const h = 7 + ((i * 17) % 3); box(MATS[(i + 2) % MATS.length], a + 0.3, b - 0.3, YV, YV + h, -78, -64, NC); k.gableRoof(k.mkFrame((a + b) / 2, -71, 0, YV), 0, YV, i % 2 ? 'tile' : 'slate', MATS[(i + 2) % MATS.length], b - a - 0.6, 14, h, 2.4, 0.3, 0.3); } a = b; }
-      // back doors and windows of the front row (west faces), lamps along the street
+      props.tram.push({ x: 48, y: P, z: -65.6, yaw: 0.06, wreck: 1 }); k.pushBoxCollider(48, P + 1.6, -65.6, 10.2, 3.2, 2.4, 0.06, KIND.METAL);
+      // back doors of the front row (west faces)
       for (const [a, b] of [[-124, -104], [-100, -78], [78, 100], [104, 124]]) { put('planksDark', 'x', -40, -1, (a + b) / 2, YV + 1.2, 0.04, 1.3, 2.3, 0.08); }
+      // The lanes draw from a stream of their own. This map's stream and the world's are moved on by exactly what the old back
+      // street took from them (152 and 70 numbers; the sandbags above are 66 of the 70), so that nothing laid out after this —
+      // the trees on the lawns, the Bund's own furniture, the camps — changes when the lanes are redrawn.
+      if (drawn - from > 152) throw new Error('bund: the lilong block drew ' + (drawn - from) + ' numbers');
+      while (drawn - from < 152) rnd();
+      for (let i = 0; i < 4; i++) k.rnd();
     }
 
     // ================================================================ street furniture, cover, light
     for (const x of [-66, -38, -12, 10, 26, 40, 56, 70]) k.lampPost(x, -6.9, -Math.PI / 2);
     for (const x of [-53, -27, -1, 25, 51]) k.lampPost(x, 17.1, Math.PI / 2);
     for (const x of [-45, -15, 15, 45]) k.lampPost(x, 34.2, Math.PI / 2);
-    for (let x = -96; x <= 114; x += 30) k.lampPost(x, -47.4, -Math.PI / 2);
+    for (const x of [-106, -84, -52, -21, 4, 24.6, 61.6, 91.2, 107]) k.lampPost(x, -43.5, -Math.PI / 2);        // the lane behind the big houses
     for (const [a, b] of lawns) for (let x = a + 3.2, i = 0; x < b - 2.5; x += 7.6, i++) {
       const z = i % 2 ? 22.2 : 25.9, s = 0.95 + rnd() * 0.3;
       if (Math.abs(x - 16) < 3.2) continue;
@@ -373,27 +372,27 @@ export function bundSetup(k) {
       const bx = s * 126.3; box('brick', bx - 0.25, bx + 0.25, YV, YV + 3.2, -10, -1); box('brick', bx - 0.25, bx + 0.25, YV, YV + 3.2, 11, QZ - 0.3); box('planksDark', bx - 0.1, bx + 0.1, YV, YV + 3.0, -1, 11);
       for (const z of [-1, 11]) box('stoneTrim', bx - 0.45, bx + 0.45, YV, YV + 3.8, z - 0.35, z + 0.35);
     }
-    car(-36, -4.4, 0.04, 0); car(-15, 14.9, -0.1, 1); car(9, -4.2, 3.2, 2); car(36, 13.6, 3.05, 0); car(59, -3.4, 0.0, 1); car(-5, -42.6, 0.03, 1); car(31, -45.6, 3.1, 0); car(48, -22, 1.57, 2); car(-48.4, -27, 1.57, 0);
-    for (const [x, z, yaw] of [[-39, -8.4, 0.3], [-12, -8.6, 2.8], [15.2, -11.4, 1.4], [40.6, -8.2, 0.2], [66.8, -8.5, 3.0], [-55, 18.2, 1.9], [8, 18.4, 0.2], [-24, -41.6, 0.1], [12, -46.6, 3.0], [62, -41.8, 0.4], [-31, -55.5, 1.6], [6.6, -54, 1.5]]) rick(x, z, yaw);
+    car(-36, -4.4, 0.04, 0); car(-15, 14.9, -0.1, 1); car(9, -4.2, 3.2, 2); car(36, 13.6, 3.05, 0); car(59, -3.4, 0.0, 1); car(15.7, -29, 1.57, 1); car(44.3, -46.7, 1.6, 0); car(48, -22, 1.57, 2); car(-48.4, -27, 1.57, 0);
+    for (const [x, z, yaw] of [[-39, -8.4, 0.3], [-12, -8.6, 2.8], [15.2, -11.4, 1.4], [40.6, -8.2, 0.2], [66.8, -8.5, 3.0], [-55, 18.2, 1.9], [8, 18.4, 0.2], [-24, -41.6, 0.1], [5.5, -41.0, 3.0], [57.5, -41.0, 0.4], [38, -41.0, 0.2], [84, -41.1, 2.9]]) rick(x, z, yaw);
     cargo(-40, 12.6, 1.5); cargo(-40.6, 9.2, 1.62, 2.6, 3.6, 2.0); cargo(44, 11.2, 1.52); cargo(43.4, 14.6, 1.6, 2.4, 3.2, 1.8); cargo(-2, 10.8, 0.1, 3.2, 5.4, 2.4); cargo(4.4, 12.2, 1.4, 2.4, 3, 1.7);
     cargo(-56, -3.2, 0.05, 2.6, 4.6, 2.2); cargo(52, -2.6, 0.02, 2.8, 5, 2.3); cargo(-8, -2.4, 1.55, 2.6, 4.4, 2.2); cargo(16, 1.2, 0.2, 2.4, 3.6, 2.0);
     cargo(-26, 30.4, 1.5, 2.6, 4.2, 2.1); cargo(24, 30.4, 1.5, 2.6, 4, 2.0); cargo(-48, 30.4, 1.5, 2.4, 3.6, 1.9); cargo(52, 30.4, 1.5, 2.6, 4.4, 2.2);
-    cargo(-64, -44.6, 0.05, 2.2, 3.4, 1.9); cargo(58, -43.2, 0.0, 2.2, 3.6, 2.0); cargo(-12, -45.8, 0.1, 2.0, 3.2, 1.8);
+    cargo(-64, -41.25, 1.6, 2.2, 3.4, 1.9); cargo(68, -42.8, 1.6, 2.2, 3.6, 2.0); cargo(-5, -41.2, 1.6, 2.0, 3.2, 1.8);
     k.addSandbagRow(-52, 8.6, -52, 15.4, 3); k.addSandbagRow(52.5, 8.4, 52.5, 15.2, 3); k.addSandbagRow(-22, -5.4, -22, 0.8, 3); k.addSandbagRow(30, -5.4, 30, 1.2, 3);
     k.addSandbagRow(0, 2.2, 0, 7.8, 3); k.addSandbagRow(5.6, 9.2, 10.8, 9.2, 3); k.addSandbagRow(-46, -39.4, -46, -34, 3); k.addSandbagRow(18, -39.4, 18, -34.2, 3); k.addSandbagRow(46.4, -39.2, 53.4, -39.2, 3);
     k.addSandbagRow(-14, 28.8, -9, 28.8, 3); k.addSandbagRow(33, 28.8, 38, 28.8, 3);
-    for (const [x, z, s] of [[-24, -8.6, 1], [-24.1, -7.7, 0.8], [1.2, 3, 1.1], [1.4, 4.2, 0.9], [1.1, 6.6, 0.9], [33, -8.8, 1], [34.1, -8.4, 0.8], [-55.2, 29.6, 1], [-54.6, 30.6, 0.9], [62.8, 29.4, 1], [4.8, 29.6, 1], [5.6, 30.4, 0.9], [-35, -41.2, 1], [26, -41.4, 1], [70, -46.4, 0.9], [-70, -41.4, 1], [48, -30.5, 1], [47, -31.4, 0.8], [-49, -17, 1], [17.6, -22, 1], [18.8, -22.6, 0.8]]) crate(x, P, z, s);
-    for (const [x, z] of [[-23.9, -6.9], [1.3, 5.4], [35, -9.2], [63.4, 30.6], [-61, 30.6], [-37.4, -46.6], [27.2, -46.4], [49.2, -30.2], [16.6, -21.2]]) k.addBarrel(x, z);
+    for (const [x, z, s] of [[-24, -8.6, 1], [-24.1, -7.7, 0.8], [1.2, 3, 1.1], [1.4, 4.2, 0.9], [1.1, 6.6, 0.9], [33, -8.8, 1], [34.1, -8.4, 0.8], [-55.2, 29.6, 1], [-54.6, 30.6, 0.9], [62.8, 29.4, 1], [4.8, 29.6, 1], [5.6, 30.4, 0.9], [-35, -41.2, 1], [26, -41.4, 1], [71.2, -40.7, 0.9], [-58.9, -40.7, 1], [48, -30.5, 1], [47, -31.4, 0.8], [-49, -17, 1], [17.6, -22, 1], [18.8, -22.6, 0.8]]) crate(x, P, z, s);
+    for (const [x, z] of [[-23.9, -6.9], [1.3, 5.4], [35, -9.2], [63.4, 30.6], [-61, 30.6], [-36.6, -40.6], [27.3, -47.7], [49.2, -30.2], [16.6, -21.2]]) k.addBarrel(x, z);
     // overhead tram wire posts down the middle of the road
     for (let x = -120; x <= 120; x += 20) { props.pole.push({ x, y: P, z: 5, kind: 'wire' }); colliders.push({ t: 1, x, z: 5, r: 0.11, y0: P, y1: P + 6.5, k: KIND.METAL }); }
 
-    for (const [pts, w] of [[[[-126, 5], [126, 5]], 11], [[[-126, -44], [126, -44]], 4], [[[-46, -40], [-46, -10]], 4], [[[18, -40], [18, -10]], 4], [[[48, -62], [48, -10]], 6], [[[-126, 32], [126, 32]], 3.6]]) k.roads.push({ pts, w });
+    for (const [pts, w] of [[[[-126, 5], [126, 5]], 11], [[[-46, -40], [-46, -10]], 4], [[[18, -40], [18, -10]], 4], [[[48, -64], [48, -10]], 6], [[[-126, 32], [126, 32]], 3.6]]) k.roads.push({ pts, w });
   }
 
   // Edge of the walkable world on the river side: the quay line, except on the three jetties. (No wall there: shots carry
   // out over the water, people and tanks simply cannot step off.) Nanking Road is closed just behind its barricade.
   const limit = (p, r) => {
-    if (p.z < -61 && p.x > 41 && p.x < 55) p.z = -61;
+    if (p.z < -64.2 && p.x > 41 && p.x < 55) p.z = -64.2;
     const zl = QZ - 0.5 - r;
     if (p.z <= zl) return;
     let best = null, bd = 1e9;
@@ -409,8 +408,13 @@ export function bundSetup(k) {
   // NPC lanes, team 0 camp (south) -> team 1 camp (north): [x, z, half width, hold]
   // (out of the gate, round the tram barricade on its south side — or its north side for the river wall)
   const A = [[-74.5, 13], [-67.6, 12.6, 0.7], [-68.4, 1.6, 0.8], [-60, 0.9, 1.0], [-56, 0.9, 0.9]], Z = [[61, 0.8, 1.4], [68.4, 1.6, 0.8], [67.6, 12.6, 0.7], [74.5, 13]];
-  const FUZHOU = [[-46, -8, 1.4], [-44.6, -20, 1.2, 1], [-44.2, -36, 0.8], [-42, -43.4, 1.0], [-30, -44, 1.4], [-12, -42.4, 1.0], [-5, -45.4, 0.9]];
-  const NANKING = [[40, -44, 1.2], [44.2, -39.2, 0.8], [44.6, -30, 1.2], [45, -14, 1.6, 1], [46, -7, 1.4], [48.6, 1.2, 0.9]];
+  const FUZHOU = [[-46, -8, 1.4], [-44.6, -20, 1.2, 1], [-46, -36, 0.8]], HANKOW = [[18, -36, 0.8], [20.2, -22, 0.9, 1], [18, -8, 1.4]];
+  const NANKING = [[47, -36, 1.6], [44.6, -30, 1.2], [45, -14, 1.6, 1], [46, -7, 1.4], [48.6, 1.2, 0.9]];
+  // out of the back of the camp by its own cross street, and into the enemy's the same way
+  const BACK0 = [[-74.5, 13], [-75.5, -3, 1.2], [-75.5, -24, 1.0, 1], [-75.5, -37, 0.8]], BACK1 = [[102, -37, 0.8], [102, -16, 1.0, 1], [97, -3, 1.4], [88, 6, 1.6]];
+  // a way through the lilong from one of its gates to another (shared/lilong.js: lane column a–z, lane row 0–4; seed picks
+  // one of the many ways, the last argument sends it round by the back rows)
+  const L = (a, b, seed, deep = 0) => lilongRoute(a, b, seed, deep);
   const routes = [
     // the roadway on the bank side
     [...A, [-46, -0.6, 1.2, 1], [-30, -2.4, 1.6], [-22, 1.8, 0.7], [-14, -0.2, 1.0], [-8, 0.6, 0.9, 1], [6, -1, 1.4], [14, -2.2, 1.0], [22, -3.4, 1.2], [30, 2.9, 0.8], [42, -2, 1.8, 1], [52, 1.4, 0.9], ...Z],
@@ -418,16 +422,20 @@ export function bundSetup(k) {
     [...A.slice(0, 3), [-60, 3.2, 1.0], [-52, 6, 1.2], [-40, 6.2, 1.0, 1], [-28, 7.2, 0.9], [-12, 12, 1.4], [-2, 14.8, 0.7, 1], [18, 14.6, 0.9], [30, 12.6, 1.0, 1], [38, 8.6, 1.0], [44, 7, 0.9], [52.5, 6.2, 1.2], [60, 3.2, 1.0], ...Z.slice(1)],
     // along the river wall
     [[-74.5, 13], [-67.6, 13.4, 0.7], [-66.6, 20.6, 0.8], [-63.2, 22.4, 0.8], [-58, 24, 1.2], [-58, 31, 1.2], [-40, 33.4, 1.2, 1], [-8, 33.6, 1.2], [20, 33.6, 1.2, 1], [44, 33.6, 1.2], [60, 31, 1.2], [60, 24, 1.2, 1], [63.4, 22.4, 0.8], [66.6, 20.6, 0.8], [67.6, 13.4, 0.7], [74.5, 13]],
-    // up Foochow Road, the whole back street, down Nanking Road
-    [...A, ...FUZHOU, [14, -44, 1.2, 1], [24, -43.6, 1.0], [31, -42.6, 0.8], ...NANKING, ...Z],
-    // the tram tracks, up Hankow Road, the back street, down Nanking Road
-    [...A.slice(0, 3), [-60, 3.2, 1.0], [-52, 6, 1.2], [-40, 6.2, 1.0], [-22, 5.8, 1.0, 1], [-8, 0.8, 0.9], [6, -1, 1.2], [14, -2.4, 0.9], [18, -8, 1.4], [20.2, -22, 0.9, 1], [20.4, -36, 0.9], [24, -43.6, 1.0], [31, -42.6, 0.8], ...NANKING, ...Z],
-    // up Foochow Road, the back street, down Hankow Road, the roadway north
-    [...A, ...FUZHOU, [10, -44, 1.2], [20.2, -38, 0.9], [20.2, -22, 0.9, 1], [18, -8, 1.4], [24, -2, 1.2], [30, 2.9, 0.8], [40, 3.2, 1.2], [50, 4.6, 1.4, 1], [58, 4.2, 1.4], ...Z.slice(1)],
+    // up Foochow Road, in at the gate of Fukang Li, through the lanes, out by Hankow Road, the roadway north
+    [...A, ...FUZHOU, ...L(['i', 0], ['p', 0], 1), ...HANKOW, [24, -2, 1.2], [30, 2.9, 0.8], [40, 3.2, 1.2], [50, 4.6, 1.4, 1], [58, 4.2, 1.4], ...Z.slice(1)],
+    // up Foochow Road, round by the back lanes, out on Nanking Road behind the barricade
+    [...A, ...FUZHOU, ...L(['i', 0], ['s', 0], 7, 2), ...NANKING, ...Z],
+    // the tram tracks, up Hankow Road, through the lanes, down Nanking Road
+    [...A.slice(0, 3), [-60, 3.2, 1.0], [-52, 6, 1.2], [-40, 6.2, 1.0], [-22, 5.8, 1.0, 1], [-8, 0.8, 0.9], [6, -1, 1.2], [14, -2.4, 0.9], ...HANKOW.slice().reverse(), ...L(['p', 0], ['s', 0], 3), ...NANKING, ...Z],
+    // out of the back of the camp, the length of the lilong, out through the arcade of the deco block
+    [...BACK0, ...L(['f', 0], ['t', 0], 9, 1), [63.5, -37, 0.8], [63.5, -24, 0.9, 1], [63.5, -12, 0.9], [63, -5, 1.2], ...Z],
+    // out of the back of the camp, the back lanes from end to end, into the enemy camp from behind
+    [...BACK0.slice(0, 2), [-90, -6, 1.4], [-102, -14, 1.0], [-102, -37, 0.8], ...L(['c', 0], ['x', 0], 5, 2), ...BACK1],
   ];
 
   return {
     campZ: 13, campS: 0.72, build, limit, routes,
-    extra: { north: -90, sunYaw: Math.PI, bund: BUND, signs, clocks, lawns, farHeight: bundHeight, water: { z: QZ, level: WL } },
+    extra: { north: -90, sunYaw: Math.PI, bund: BUND, signs, bills, posts, deco, cases, clocks, lawns, farHeight: bundHeight, water: { z: QZ, level: WL } },
   };
 }

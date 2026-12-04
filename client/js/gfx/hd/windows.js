@@ -9,7 +9,7 @@ import { mulberry32 } from '/shared/util.js';
 
 const SURROUND = 0.1;                         // how far the stone surround stands off the wall: the glass sits this deep
 // casement paint by building kind: [r, g, b] in sRGB
-const PAINT = { bank: [0.16, 0.13, 0.1], customs: [0.13, 0.15, 0.14], club: [0.2, 0.17, 0.13], hotel: [0.82, 0.8, 0.74], deco: [0.12, 0.12, 0.11], block: [0.17, 0.2, 0.18], shop: [0.26, 0.12, 0.09] };
+const PAINT = { bank: [0.16, 0.13, 0.1], customs: [0.13, 0.15, 0.14], club: [0.2, 0.17, 0.13], hotel: [0.82, 0.8, 0.74], deco: [0.12, 0.12, 0.11], block: [0.17, 0.2, 0.18], shop: [0.26, 0.12, 0.09], lilong: [0.21, 0.13, 0.1] };
 
 function box(sx, sy, sz, x, y, z, ts = 0) {
   const g = new THREE.BoxGeometry(sx, sy, sz);

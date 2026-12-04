@@ -1,4 +1,7 @@
 // NOVA FRONT client entry: boot, main loop, network event wiring.
+//
+// The page starts as the lobby alone (menus, hero roster, a key-art backdrop: ui/backdrop.js). The battlefield — terrain,
+// buildings, characters, effects, HUD — is built by loadWorld() when a battle is entered, once per page.
 import * as THREE from 'three';
 import { createWorld } from '/shared/world.js';
 import { BUILD, computeStats, FLAG, WEAPONS, TEAMS, NPC_ID_BASE, TANK, HEROES, MAPS } from '/shared/config.js';
@@ -22,37 +25,101 @@ import { Airstrike } from './game/airstrike.js';
 import { HeroGame, makeKit, Kit } from './game/heroes.js';
 import { createCity } from './gfx/city.js';
 import { Hud } from './ui/hud.js';
+import { sides, SIDE } from './sides.js';
 import { Feedback } from './ui/feedback.js';
 import { Menus } from './ui/menus.js';
+import { Backdrop, promoOf } from './ui/backdrop.js';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fatal = (e) => { const f = $('fatal'); f.classList.remove('hidden'); f.textContent = '启动失败：' + (e && e.stack ? e.stack : e); console.error(e); };
-window.addEventListener('error', (e) => { if (!window.__booted) fatal(e.error || e.message); });
-window.addEventListener('unhandledrejection', (e) => { if (!window.__booted) fatal(e.reason); });
+let starting = true;      // true while the page starts and while a battlefield is being built: an error then is fatal and is shown
+window.addEventListener('error', (e) => { if (starting) fatal(e.error || e.message); });
+window.addEventListener('unhandledrejection', (e) => { if (starting) fatal(e.reason); });
 
 const game = {
-  settings, time: 0, mode: 'lobby', stats: computeStats('vanguard', {}), tmpV: new THREE.Vector3(), deathT: 0, deathBy: '', whizT: 0, view: null,
+  settings, time: 0, mode: 'lobby', stats: computeStats('vanguard', {}), tmpV: new THREE.Vector3(), deathT: 0, deathBy: '', killed: false, whizT: 0, view: null,       // killed: the local player was shot down and waits for the redeploy (the only time the death screen shows)
   heroId: 'vanguard', kit: null, kitTeam: -1, pendingHero: null,      // the local player's hero: its kit (game/kit.js) and what he asked to become at the next respawn
+  world: null, ready: false, mapId: 'village',                        // the battlefield that is built (none until a battle is entered) / the one chosen in the lobby
   tankState(tk) { return this.tankctl.active && tk.id === this.tankctl.id ? this.tankctl.s : tk; },
 
+  /** The lobby's battlefield picker: only the picture changes (at once). What is built is decided when a battle is entered. */
+  selectMap(id) {
+    if (!MAPS[id] || id === this.mapId) return;
+    this.mapId = id; this.net.map = id; settings.map = id; saveSettings();
+    if (this.backdrop) this.backdrop.show(id);
+    this.menus.setMap(id);
+    try { const u = new URL(location.href); u.searchParams.set('map', id); u.searchParams.delete('auto'); history.replaceState(null, '', u); } catch { /* the address bar is not essential */ }
+  },
+  /** Where a join will end up, asked before anything is built so that the right battlefield is: { code, map }. */
+  async whichRoom(code) {
+    let map = this.mapId;
+    try {
+      const r = await (await fetch('/api/rooms', { cache: 'no-store' })).json(), open = r.rooms.filter((x) => x.players < r.max), most = (l) => l.reduce((a, b) => (!a || b.players > a.players ? b : a), null);
+      // a named room is on the battlefield it was opened on; quick match follows the server's own rule (server/main.js matchRoom)
+      const x = code ? r.rooms.find((k) => k.code === code) : most(open.filter((k) => k.map === map)) || most(open.filter((k) => k.players > 0));
+      if (x) { map = x.map; code = x.code; }
+    } catch { /* offline: connecting says so */ }
+    return { code, map: MAPS[map] ? map : 'village' };
+  },
+  /** One battlefield per page: the other one gets a fresh page, which goes straight back into the room (see boot). */
+  reloadInto(map, code, name) {
+    try { sessionStorage.setItem('nf_rejoin', JSON.stringify({ code: code || '', name: name || '' })); } catch { /* then the lobby comes up on that battlefield */ }
+    this.loader(true, map);
+    const u = new URL(location.href); u.searchParams.set('map', map); u.searchParams.delete('auto'); location.replace(u);
+    return new Promise(() => {});
+  },
+  /** The screen shown while a battlefield is built: its picture, its name, the progress bar. */
+  loader(on, map) {
+    const b = $('boot');
+    if (!on) { b.classList.add('done'); b.classList.remove('ready'); $('boot-go').classList.add('hidden'); return; }
+    $('boot-art').style.backgroundImage = `url("${promoOf(map).img}")`; $('boot-art').style.backgroundPositionX = `${promoOf(map).anchor * 100}%`;
+    $('boot-map').textContent = MAPS[map] ? MAPS[map].name : map;
+    if (b.classList.contains('done') || !b.classList.contains('enter')) { $('boot-fill').style.width = '0%'; $('boot-msg').textContent = '准备战场…'; }
+    b.classList.add('enter'); b.classList.remove('done', 'ready');
+  },
+  /** The browser hands over the mouse and fullscreen only right after a click: when building outlasted the click, ask for one more. */
+  gate() {
+    if (this.demo || this.noGate || !navigator.userActivation || navigator.userActivation.isActive) return Promise.resolve();
+    return new Promise((res) => {
+      const b = $('boot'), go = $('boot-go');
+      b.classList.add('ready'); go.classList.remove('hidden'); try { go.focus(); } catch { /* not focusable yet */ }
+      go.onclick = () => { go.onclick = null; go.classList.add('hidden'); b.classList.remove('ready'); this.audio.init(); res(); };
+    });
+  },
+
   async join(code, name) {
-    const m = await this.net.connect(code, name || '', HEROES[settings.hero] ? settings.hero : 'vanguard');
-    if (m.map && m.map !== this.world.map) {            // that room is fought on the other battlefield: load it, then walk in again
-      try { sessionStorage.setItem('nf_rejoin', JSON.stringify({ code: m.room, name: name || '' })); } catch {}
-      try { this.net.ws.close(); } catch {}
-      this.menus.msg(`正在载入「${MAPS[m.map] ? MAPS[m.map].name : m.map}」…`);
-      const u = new URL(location.href); u.searchParams.set('map', m.map); location.replace(u);
-      return new Promise(() => {});
-    }
-    this.player.alive = false; this.tankctl.id = -1; this.tanks.clear(); this.heroes.reset(); this.pendingHero = null;
+    code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);      // (as the server reads it)
+    const to = await this.whichRoom(code);
+    if (this.world && this.world.map !== to.map) return this.reloadInto(to.map, to.code, name);
+    let m;
+    try {
+      if (!this.ready) {                                 // first battle on this page: build the battlefield now
+        const shown = !$('boot').classList.contains('done');
+        this.loader(true, to.map); if (!shown) await sleep(300);
+        await loadWorld(to.map); await this.gate();
+      }
+      this.net.map = this.world.map;                     // (a room opened by this join is on the battlefield that is built)
+      m = await this.net.connect(to.code, name || '', HEROES[settings.hero] ? settings.hero : 'vanguard');
+      if (m.map && m.map !== this.world.map) { this.net.close(); return this.reloadInto(m.map, m.room, name); }      // (the room was on the other battlefield after all)
+    } catch (e) { this.loader(false); throw e; }
+    this.selectMap(this.world.map);
+    sides.set(m.team); this.hud.setSide();      // own side green, the other side red, whichever team this is (sides.js)
+    this.player.alive = false; this.killed = false; this.deathT = 0; this.deathBy = ''; this.tankctl.id = -1; this.tanks.clear(); this.heroes.reset(); this.pendingHero = null;
+    // the first 'sp' comes with the server's next tick; the loading picture (if it is up) stays until then
+    const spawned = new Promise((r) => { this._onSpawn = r; setTimeout(r, 5000); }).finally(() => this.loader(false));
     this.setProfile(m.profile);
     this.setHero(m.profile.hero || 'vanguard', m.team, true);
     if (m.build !== BUILD) this.tip('⚠ 服务器进程还是旧版本（更新文件后没有重启）：门窗破坏、昼夜等不会正常工作。<br>请在运行服务器的窗口按 <kbd>Ctrl</kbd>+<kbd>C</kbd> 结束它，再重新启动（双击 start.bat 或运行 node server/index.js）。', 40);
     // doors and windows as the room has them right now
     this.world.resetFittings(); for (const i of m.doors || []) this.world.breakDoor(i, true); for (const i of m.wins || []) this.world.breakWindow(i, true); this.fixtures.sync();
+    // Stay on the lobby until the server has put us on the field: a frame of the battlefield before that would be drawn from the
+    // map's origin with a soldier who is not alive yet (it used to flash the death screen).
+    await spawned; this._onSpawn = null;
+    if (!this.net.joined) throw new Error('与服务器的连接已断开');               // the connection went away while we waited
     this.hud.setRoom(m.room); this.hud.setMode(false); this.hud.death(false); this.hud.show(true); this.fb.reset(true);
-    $('callsign').textContent = name || ''; $('hero-name').style.color = TEAMS[m.team].color;
+    $('callsign').textContent = name || ''; $('hero-name').style.color = SIDE.ally;
     this.menus.showLobby(false); this.mode = 'play';
     this.hud.banner(TEAMS[m.team].name, `你已加入 ${TEAMS[m.team].tag} · 房间 ${m.room}`, 3.5);
     this.unlockedT = 0; this.input.setGuard(true); this.input.lock();
@@ -143,17 +210,23 @@ const game = {
         case 'k': {
           const [, kid, vid, w, hs] = e;
           fb.kill(kid, vid, w, !!hs);
+          if (w === 'crush') { const v = vid === net.id ? player.pos : net.soldiers.get(vid); if (v) { fx.bodyHit(v.x, v.y + 0.8, v.z); audio.bash(v.x, v.y + 0.8, v.z); } }   // run over by a tank: a thud where it happened
           hud.feed(kid ? net.nameOf(kid) : '战场', kid ? net.teamOf(kid) : 0, net.nameOf(vid), net.teamOf(vid), w, hs, kid === net.id || vid === net.id);
-          if (vid === net.id) { player.alive = false; this.deathT = 5; this.deathBy = kid ? `被 ${net.nameOf(kid)} 击杀` : '阵亡'; if (this.tankctl.active) { this.tankctl.exit(false); hud.setMode(false); } this.kit.dead(); if (this.view) this.view.setVisible(false); audio.loop('shield', false); }
+          if (vid === net.id) { player.alive = false; this.killed = true; this.deathT = 5; this.deathBy = kid ? (w === 'crush' ? `被 ${net.nameOf(kid)} 的坦克碾压` : `被 ${net.nameOf(kid)} 击杀`) : '阵亡'; if (this.tankctl.active) { this.tankctl.exit(false); hud.setMode(false); } this.kit.dead(); if (this.view) this.view.setVisible(false); audio.loop('shield', false); }
           break;
         }
         case 'r': {
           const b = e[1] === net.id ? null : net.soldiers.get(e[1]), sh = net.soldiers.get(e[2]);
           let x, y, z, team;
-          if (e[1] === net.id) { const c = this.gfx.camera; c.getWorldDirection(this.tmpV); x = c.position.x + this.tmpV.x * 0.7; y = c.position.y - 0.15 + this.tmpV.y * 0.7; z = c.position.z + this.tmpV.z * 0.7; team = net.team; if (this.view) this.view.shieldHit(); player.addShake(0.2); }
-          else if (b) { x = b.x - Math.sin(b.yaw) * 0.6; y = b.y + 1.25; z = b.z - Math.cos(b.yaw) * 0.6; team = b.team; } else break;
-          fx.shieldSpark(x, y, z, team); audio.deflect(x, y, z, e[1] === net.id);
+          if (e[1] === net.id) { const c = this.gfx.camera; c.getWorldDirection(this.tmpV); x = c.position.x + this.tmpV.x * 0.7; y = c.position.y - 0.15 + this.tmpV.y * 0.7; z = c.position.z + this.tmpV.z * 0.7; team = net.team; if (this.view) this.view.shieldHit(sh); player.addShake(0.2); }
+          else if (b) { x = b.x - Math.sin(b.yaw) * 0.6; y = b.y + 1.25; z = b.z - Math.cos(b.yaw) * 0.6; team = b.team; this.soldiers.shieldHit(e[1], sh, e[3]); } else break;      // (e[3]: the energy left in it, 0..1)
+          fx.shieldSpark(x, y, z, team, e[1] === net.id); audio.deflect(x, y, z, e[1] === net.id);
           if (sh) fx.tracer(x, y, z, sh.x, sh.y + 1.2, sh.z, null);
+          break;
+        }
+        case 'sb': {      // somebody's shield ran out of energy: it shatters (the own one is seen to by the view)
+          const b = e[1] === net.id ? null : net.soldiers.get(e[1]);
+          if (b) { this.soldiers.shieldBreak(e[1]); fx.shieldSpark(b.x - Math.sin(b.yaw) * 0.6, b.y + 1.25, b.z - Math.cos(b.yaw) * 0.6, b.team); }
           break;
         }
         case 'x': fx.explosion(e[1], e[2], e[3], e[4]); audio.explosion(e[1], e[2], e[3], e[4]); break;
@@ -184,7 +257,7 @@ const game = {
           if (e[2] === 0) { s.dashFx = 0.45; audio.bash(s.x, s.y, s.z); } else if (e[2] === 1) fx.dustRing(s.x, s.y, s.z, 3, false); else { fx.dustRing(s.x, s.y, s.z, 6, true); audio.explosion(s.x, s.y, s.z, 0); }
           break;
         }
-        case 'sp': player.spawn(e[1], e[2], e[3], e[4]); hud.death(false); fb.spawned(); if (this.view) this.view.setVisible(true); hud.setMode(false); if (this.tankctl.active) this.tankctl.exit(false); break;
+        case 'sp': player.spawn(e[1], e[2], e[3], e[4]); this.killed = false; if (this._onSpawn) this._onSpawn(); hud.death(false); fb.spawned(); if (this.view) this.view.setVisible(true); hud.setMode(false); if (this.tankctl.active) this.tankctl.exit(false); break;
         case 'tk': if (e[1] >= 0) { this.kit.stow(); this.tankctl.enter(e[1]); hud.setMode(true); hud.banner('主战坦克', 'WASD 驾驶 · 鼠标瞄准 · LMB 主炮 · RMB 机枪', 3); } else { this.tankctl.exit(true); hud.setMode(false); } break;
         case 'td': { // a tank was destroyed: it is rebuilt in its bay of the supply depot
           const tk = net.tanks.get(e[1]); if (!tk) break;
@@ -208,16 +281,61 @@ const game = {
   _tankOf(soldierId) { for (const t of this.net.tanks.values()) if (t.driver === soldierId && t.occupied) return t; return null; },
 };
 
+// ---------------------------------------------------------------- start-up: the lobby only
 async function boot() {
-  const step = async (pct, msg) => { $('boot-fill').style.width = pct + '%'; $('boot-msg').textContent = msg; await nextFrame(); await nextFrame(); };
-  const params = new URLSearchParams(location.search);
+  const params = new URLSearchParams(location.search), canvas = $('view');
   game.demo = params.has('demo');
   game.todFixed = params.has('tod') ? Number(params.get('tod')) : null;      // ?tod=0..1 pins the time of day (testing)
+  game.noGate = params.has('auto');
+  game.liveLobby = game.demo && !params.has('auto');      // ?demo alone: the lobby over the live 3D scene, as it used to be (the test tools drive that camera)
+  game.mapId = MAPS[params.get('map')] ? params.get('map') : MAPS[settings.map] ? settings.map : 'village';      // ?map=bund, else what was chosen last time
+  game.input = new Input(canvas); game.net = new Net(); game.net.map = game.mapId; game.audio = new AudioFx(); game.audio.vol = settings.volume;
+  game.menus = new Menus(game);
+  if (!game.liveLobby) game.backdrop = new Backdrop($('lobby-bg'), game.mapId, $('lobby-cap'));      // key art + a light shader instead of a 3D scene
+  else { $('lobby-bg').style.display = 'none'; $('lobby-cap').style.display = 'none'; }
+  game.net.on.events = (l) => game.onEvents(l);
+  game.net.on.profile = (p) => game.setProfile(p);
+  game.net.on.roster = () => game.fb.roster();
+  game.net.on.close = () => game.leave('与服务器的连接已断开');
+  game.input.onLockChange = (locked) => {
+    if (game.mode !== 'play') { if (locked) game.input.unlock(); return; }      // (the lock was granted after the battle was already left: hand the mouse back)
+    if (locked) { game.menus.showPause(false); $('settings').classList.add('hidden'); $('talents').classList.add('hidden'); $('heropick').classList.add('hidden'); game.audio.init(); }
+    else if (!game.menus.anyOverlay && !game.demo && performance.now() - (game.fsT || -1e9) > 1200) game.menus.showPause(true);   // (a fullscreen switch may drop the lock: the watchdog below decides)
+  };
+  // ---- keep the tab alive: fullscreen + keyboard lock, close confirmation, crash bookkeeping
+  const fsLabel = () => { $('btn-p-fs').textContent = game.input.fs ? '退出全屏' : '进入全屏'; $('btn-p-fs').classList.toggle('hidden', !game.input.fsSupported); };
+  fsLabel();
+  game.input.onFullscreen = () => { game.fsT = performance.now(); fsLabel(); if (game.mode === 'play' && !game.input.locked && !game.menus.anyOverlay) game.input.lock(); };
+  game.input.onCtrlBlocked = () => game.tip('窗口模式下 <kbd>Ctrl</kbd>+<kbd>W</kbd> 会关闭标签页 —— 下蹲请用 <kbd>C</kbd>，或按 <kbd>F11</kbd> 全屏后再用 Ctrl', 6);
+  window.addEventListener('beforeunload', (e) => { if (game.mode === 'play' && !game.demo && !game.allowUnload) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', () => heartbeat(false));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) heartbeat(false); });
+  canvas.addEventListener('click', () => { game.audio.init(); if (game.mode === 'play' && !game.input.locked && !game.menus.anyOverlay) game.input.lock(); });
+  $('set-gpu').textContent = '当前画质档：' + settings.quality;
+  window.__game = game; window.__lobby = true; starting = false;
+
+  // straight into a battle, without the lobby: a room on the other battlefield was joined (game.reloadInto), or ?auto=ROOM (dev helper)
+  let rj = null; try { rj = JSON.parse(sessionStorage.getItem('nf_rejoin') || 'null'); sessionStorage.removeItem('nf_rejoin'); } catch { /* ignore */ }
+  const direct = params.has('auto') ? { code: params.get('auto'), name: params.get('name') || 'Tester' } : rj && typeof rj.code === 'string' ? rj : null;
+  if (direct) {
+    game.loader(true, game.mapId);
+    try { await game.join(direct.code, direct.name); return; } catch (e) { game.loader(false); game.menus.showLobby(true); game.menus.msg(e.message || '加入失败'); return; }
+  }
+  if (game.liveLobby) await loadWorld(game.mapId);
+  $('boot').classList.add('done');
+  game.menus.showLobby(true); if (crashNotice) game.menus.msg(crashNotice);
+}
+
+// ---------------------------------------------------------------- a battlefield: built when a battle is entered, once per page
+let building = null;
+function loadWorld(mapId) { return (building ||= buildWorld(mapId).catch((e) => { fatal(e); throw e; })); }
+async function buildWorld(mapId) {
+  starting = true;
+  const step = async (pct, msg) => { $('boot-fill').style.width = pct + '%'; $('boot-msg').textContent = msg; await nextFrame(); await nextFrame(); };
+  const canvas = $('view');
   await step(5, '生成战场地形…');
-  const mapId = MAPS[params.get('map')] ? params.get('map') : 'village';      // ?map=bund — the lobby's map picker and joining a room on another map set this
   const world = (game.world = createWorld(undefined, mapId));
   await step(22, '启动渲染器…');
-  const canvas = $('view');
   const gfx = (game.gfx = new Gfx(canvas, settings.quality));
   setAnisotropy(Math.min(8, gfx.maxAniso));
   await step(30, '合成材质贴图…');
@@ -231,12 +349,11 @@ async function boot() {
   const fixtures = (game.fixtures = createFixtures(world, T)); gfx.scene.add(fixtures.group);
   const city = (game.city = world.map === 'bund' ? createCity(world, T, gfx, scenery.mats) : null); if (city) gfx.scene.add(city.group);
   await step(88, '集结部队…');
-  game.input = new Input(canvas); game.net = new Net(); game.net.map = world.map; game.audio = new AudioFx(); game.audio.vol = settings.volume;
   game.soldiers = new CharacterRenderer(gfx.scene, await loadCharacters(), { shadowRange: gfx.q.shadowRange });
   game.fx = new Fx(gfx, T, world, env);
   game.tanks = new TankManager(gfx.scene, T, world, game.fx);
   game.player = new Player(game); game.tankctl = new TankCtl(game);
-  game.hud = new Hud(game); game.fb = new Feedback(game); game.menus = new Menus(game);
+  game.hud = new Hud(game); game.fb = new Feedback(game);
   game.air = new Airstrike(game);       // periodic air raid: alert panel, minimap lane, bombers (game/airstrike.js)
   game.heroes = new HeroGame(game);     // hero abilities as seen and heard on the battlefield (game/heroes.js)
   game.kit = new Kit(game, 'vanguard'); // (a stand-in until the first join builds the real one, with its first-person view)
@@ -245,26 +362,9 @@ async function boot() {
   mkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MK * 3), 3)); mkGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MK * 3), 3));
   const markers = new THREE.Points(mkGeo, new THREE.PointsMaterial({ map: T.dot, size: 9, sizeAttenuation: false, vertexColors: true, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0.9, toneMapped: false }));
   markers.frustumCulled = false; markers.renderOrder = 20; (gfx.fxScene || gfx.scene).add(markers);   // (with the smoke, so that smoke never hides them)
-  const tc = TEAMS.map((t) => new THREE.Color(t.color));
+  const tc = [new THREE.Color(SIDE.ally), new THREE.Color(SIDE.foe)];      // [own side, the other side], never the faction colours (sides.js)
 
   game.fx.onShake = (a) => { if (game.tankctl.active) game.tankctl.shake = Math.max(game.tankctl.shake, a); else game.player.addShake(a); };
-  game.net.on.events = (l) => game.onEvents(l);
-  game.net.on.profile = (p) => game.setProfile(p);
-  game.net.on.roster = () => game.fb.roster();
-  game.net.on.close = () => game.leave('与服务器的连接已断开');
-  game.input.onLockChange = (locked) => {
-    if (game.mode !== 'play') return;
-    if (locked) { game.menus.showPause(false); $('settings').classList.add('hidden'); $('talents').classList.add('hidden'); $('heropick').classList.add('hidden'); game.audio.init(); }
-    else if (!game.menus.anyOverlay && !game.demo && performance.now() - (game.fsT || -1e9) > 1200) game.menus.showPause(true);   // (a fullscreen switch may drop the lock: the watchdog below decides)
-  };
-  // ---- keep the tab alive: fullscreen + keyboard lock, close confirmation, crash bookkeeping
-  const fsLabel = () => { $('btn-p-fs').textContent = game.input.fs ? '退出全屏' : '进入全屏'; $('btn-p-fs').classList.toggle('hidden', !game.input.fsSupported); };
-  fsLabel();
-  game.input.onFullscreen = () => { game.fsT = performance.now(); fsLabel(); if (game.mode === 'play' && !game.input.locked && !game.menus.anyOverlay) game.input.lock(); };
-  game.input.onCtrlBlocked = () => game.tip('窗口模式下 <kbd>Ctrl</kbd>+<kbd>W</kbd> 会关闭标签页 —— 下蹲请用 <kbd>C</kbd>，或按 <kbd>F11</kbd> 全屏后再用 Ctrl', 6);
-  window.addEventListener('beforeunload', (e) => { if (game.mode === 'play' && !game.demo && !game.allowUnload) { e.preventDefault(); e.returnValue = ''; } });
-  window.addEventListener('pagehide', () => heartbeat(false));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) heartbeat(false); });
   const reload = (lower) => {
     const order = ['low', 'medium', 'high', 'ultra'], i = order.indexOf(gfx.qualityName);
     if (lower && i > 0) { settings.quality = order[i - 1]; saveSettings(); }
@@ -277,15 +377,14 @@ async function boot() {
   };
   gfx.onContextRestored = () => { $('gpu-lost').classList.add('hidden'); if (game.mode === 'play') game.menus.showPause(true); };
   $('set-gpu').textContent = (gfx.gpuName ? '显卡：' + gfx.gpuName.replace(/^ANGLE \((.*)\)$/, '$1') + '　' : '') + '当前画质档：' + gfx.qualityName;
-  canvas.addEventListener('click', () => { game.audio.init(); if (game.mode === 'play' && !game.input.locked && !game.menus.anyOverlay) game.input.lock(); });
 
+  await step(92, '载入高清材质…');      // (the scanned textures used to arrive while the lobby orbited the scene: wait for them here, but not for long)
+  if (scenery.hdReady && !game.liveLobby) await Promise.race([Promise.resolve(scenery.hdReady).catch(() => {}), sleep(6000)]);
   await step(96, '编译着色器…');
   gfx.camera.position.set(-150, 40, 90); gfx.camera.lookAt(0, 4, 0);
   env.update(gfx.camera, 0, 0.2); gfx.render(0.016, 0);
   await step(100, '就绪');
-  window.__booted = true; window.__game = game;
-  $('boot').classList.add('done'); setTimeout(() => $('boot').remove(), 900);
-  game.menus.showLobby(true); if (crashNotice) game.menus.msg(crashNotice);
+  game.ready = true; window.__booted = true; starting = false;
 
   // ---------------------------------------------------------------- main loop
   let last = performance.now();
@@ -307,7 +406,7 @@ async function boot() {
       hud.scoreboard(input.down('Tab'));
       if (tankctl.active) { tankctl.update(dt); game.kit.tick(dt); } else player.update(dt);
       tankctl.updateShells(dt);
-      if (!player.alive) { game.deathT -= dt; hud.death(true, game.deathBy, 1 - game.deathT / 5, game.deathT); cam.position.y += dt * 0.6; }
+      if (!player.alive && game.killed) { game.deathT -= dt; hud.death(true, game.deathBy, 1 - game.deathT / 5, game.deathT); cam.position.y += dt * 0.6; }
 
       // ---- infantry
       soldiers.begin(cam, game.time);
@@ -333,7 +432,7 @@ async function boot() {
         const friendly = e.team === net.team, spot = !friendly && heroes.spotted(e);      // (in a beacon's light: marked through walls)
         if (alive && mk < MK && d2 < 170 * 170 && !heroes.hidden(e) && (friendly || spot || game.time - e.lastHit < 2.5)) {
           mp[mk * 3] = e.x; mp[mk * 3 + 1] = e.y + (pinfo.crouch ? 1.75 : 2.2); mp[mk * 3 + 2] = e.z;
-          const c = tc[e.team], k = friendly ? 1 : spot ? 1.7 : 1.3; mc[mk * 3] = c.r * k; mc[mk * 3 + 1] = c.g * k; mc[mk * 3 + 2] = c.b * k; mk++;
+          const c = tc[friendly ? 0 : 1], k = friendly ? 1 : spot ? 1.7 : 1.3; mc[mk * 3] = c.r * k; mc[mk * 3 + 1] = c.g * k; mc[mk * 3 + 2] = c.b * k; mk++;
         }
       }
       soldiers.end();
@@ -357,8 +456,12 @@ async function boot() {
       });
       game.fb.update(dt, { yaw: tankctl.active ? tankctl.aimYaw : player.yaw, alive: player.alive, hp: net.self.hp / (net.self.maxHp || 1) });
       game.audio.listener(cam.position.x, cam.position.y, cam.position.z, tankctl.active ? tankctl.aimYaw : fly ? fly.yaw : player.yaw);
+    } else if (!game.liveLobby) {
+      // lobby: the backdrop picture is on screen (ui/backdrop.js) — the scene rests, nothing is simulated or drawn
+      soldiers.clear(); mkGeo.setDrawRange(0, 0); input.endFrame();
+      return;
     } else {
-      // lobby: slow cinematic orbit over the battlefield
+      // ?demo: the lobby of old, a slow orbit over the battlefield
       const a = game.time * 0.025 + 2.4;
       if (city) { cam.position.set(Math.cos(a) * 96, 30 + Math.sin(game.time * 0.05) * 5, 12 + Math.sin(a) * 58); cam.lookAt(0, 9, -6); }
       else { cam.position.set(Math.cos(a) * 82, 27 + Math.sin(game.time * 0.05) * 4, Math.sin(a) * 60); cam.lookAt(0, 5, 0); }
@@ -377,10 +480,6 @@ async function boot() {
     input.endFrame();
   }
   requestAnimationFrame(frame);
-
-  // dev helpers: ?auto=ROOM joins immediately, ?demo keeps running without pointer lock
-  if (params.has('auto')) game.join(params.get('auto'), params.get('name') || 'Tester').catch((e) => game.menus.msg(e.message));
-  else { let rj = null; try { rj = JSON.parse(sessionStorage.getItem('nf_rejoin') || 'null'); sessionStorage.removeItem('nf_rejoin'); } catch {} if (rj && rj.code) game.join(rj.code, rj.name).catch((e) => game.menus.msg(e.message)); }
 }
 
 boot().catch(fatal);

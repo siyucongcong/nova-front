@@ -345,8 +345,10 @@ export class Fx {
     if (strong) { this.glow.emit(x, y + 0.2, z, 0, 0, 0, 0.32, 1.5, r * 2.6, 0.7, 1.5, 2.6, 0.75, 3, 0, 0, 0.001); if (this.onShake) this.onShake(0.7, 0); }
   }
   dashTrail(x, y, z, team) { const c = team ? [2.6, 0.7, 0.3] : [0.4, 1.4, 2.8]; this.glow.emit(x + rr(-0.2, 0.2), y + rr(0.5, 1.5), z + rr(-0.2, 0.2), 0, 0, 0, 0.3, 0.9, 0.2, c[0], c[1], c[2], 0.6, 0, 0, 0, 0.001); }
-  shieldSpark(x, y, z, team) {
+  // own: on the player's own shield, half a metre from his eyes — sparks only, no burst of light in his face (the shield shows the hit itself)
+  shieldSpark(x, y, z, team, own) {
     const c = team ? [3, 0.9, 0.4] : [0.6, 1.9, 3.4];
+    if (own) { for (let i = 0; i < 5; i++) this.glow.emit(x, y, z, rr(-4, 4), rr(-2, 4), rr(-4, 4), rr(0.12, 0.28), 0.06, 0.015, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, 1, 1, 9, 1, 0.001); return; }
     this.glow.emit(x, y, z, 0, 0, 0, 0.16, 0.3, 1.5, c[0], c[1], c[2], 0.9, 3, 0, 0, 0.001);
     for (let i = 0; i < 6; i++) this.glow.emit(x, y, z, rr(-5, 5), rr(-2, 5), rr(-5, 5), rr(0.15, 0.35), 0.1, 0.02, c[0], c[1], c[2], 1, 1, 9, 1, 0.001);
     this.flash(x, y, z, 120, 0.1, team ? 0xff6a40 : 0x50c8ff);

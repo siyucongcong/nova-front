@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Kit } from './build.js';
 import { boxUV } from './facades.js';
 import { applySet } from './pbr.js';
+import { signAtlas, signRect } from './signs.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -122,8 +123,8 @@ export function kioskParts() {
   for (const sx of [-1, 1]) for (const z of [-0.63, 0, 0.63]) kit.rod('roof', [sx * EX, EY + 0.004, z], hip(1 - Math.abs(z) / EZ, sx, Math.sign(z) || 1), 0.011, 0.011, 5, false);
   kit.latheY('roof', [[0.032, 2.78], [0.032, 2.84], [0.052, 2.86], [0.052, 2.9], [0.02, 2.93], [0.036, 2.97], [0, 3.02]], 8);
   // name board standing on the front eaves
-  kit.box('frame', 1.9, 0.37, 0.04, 0, 2.42, 1.2);
-  kit.add('sign', new THREE.PlaneGeometry(1.82, 0.3).translate(0, 2.42, 1.226));
+  kit.box('frame', 1.66, 0.38, 0.04, 0, 2.435, 1.2);
+  kit.add('sign', new THREE.PlaneGeometry(1.74, 0.404).translate(0, 2.435, 1.226));       // (the painted fascia from the sign atlas: its own proportions, cut to its outline)
   for (const s of [-1, 1]) kit.rod('iron', [s * 0.7, 2.58, 1.18], [s * 0.7, 2.46, 0.78], 0.008, 0.008, 5, false);
   // blind: twelve stripes with a scalloped valance, a front bar and two stays
   const BY0 = 2.07, BZ0 = 1.03, BY1 = 1.8, BZ1 = 1.95, BW = 1.2, NS = 12, sw = (2 * BW) / NS;
@@ -163,14 +164,7 @@ function kioskTextures() {
     }
     const sh = g.createLinearGradient(0, 0, 0, 512); sh.addColorStop(0, 'rgba(0,0,0,0.55)'); sh.addColorStop(0.3, 'rgba(0,0,0,0.12)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(0, 0, 1024, 512);
   });
-  const sign = mk(1024, 168, (g) => {
-    g.fillStyle = '#6f1a15'; g.fillRect(0, 0, 1024, 168); g.strokeStyle = '#e2c98a'; g.lineWidth = 6; g.strokeRect(12, 12, 1000, 144);
-    g.fillStyle = '#efe2bd'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '700 92px "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "NSimSun", "Microsoft YaHei", serif';
-    ['香烟', '报纸', '糖果'].forEach((s, i) => g.fillText(s, 512 + (i - 1) * 310, 88));
-    g.fillStyle = '#e2c98a'; for (const x of [357, 667]) { g.beginPath(); g.arc(x, 84, 9, 0, 6.283); g.fill(); }
-  });
-  return { goods, sign };
+  return { goods };
 }
 
 // ------------------------------------------------------------------------------------------------ into the scene
@@ -178,7 +172,7 @@ function kioskTextures() {
  * The Bund's benches, kiosks, bollards and tram poles. `inst` is city.js's instancing helper, P = world.props,
  * M = the world materials (for the painted iron). Small fittings throw no shadow.
  */
-export function hdFurniture({ inst, P, M, aniso = 8 }) {
+export function hdFurniture({ inst, P, M, aniso = 8, gfx }) {
   const s = (o) => new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, ...o });
   // painted boards (the scan is brown: the tint takes the red out, which leaves bottle green) and painted joinery
   const boards = (tint, size, set = 'planks_floor') => { const m = s({ color: tint }); applySet(m, 1, [set, size, tint, { ns: 0.9 }], aniso); return m; };
@@ -189,10 +183,13 @@ export function hdFurniture({ inst, P, M, aniso = 8 }) {
   draw(bollardParts(), { iron }, P.bollard, ['iron']);
   draw(tramPoleParts(), { iron, porcelain: s({ color: 0x5b2f20, roughness: 0.25 }) }, P.pole.filter((p) => p.kind === 'wire'), ['iron']);
   if (P.kiosk.length) {
+    // the fascia is a piece of the sign atlas (hd/signs.js): shown once the artwork has loaded
+    const sign = s({ roughness: 0.6, alphaTest: 0.5, visible: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
+    signAtlas('a', gfx).then((a) => { if (!a) return; const [u0, v0, u1, v1] = signRect('a', 'kiosk'), m = a.clone(); m.offset.set(u0, v0); m.repeat.set(u1 - u0, v1 - v0); m.needsUpdate = true; sign.map = m; sign.visible = true; sign.needsUpdate = true; });
     const t = kioskTextures(), zinc = s({ color: 0x8a9298, side: THREE.DoubleSide }); applySet(zinc, 1, ['patina', 1.9, 0xaab4ba, { ns: 0.6, rough: 0.8, metal: 0.4 }], aniso);
     draw(kioskParts(), {
       frame: painted(0x3f5e4a), panel: boards(0x8ae8c6, 1.7), counter: boards(0xd9cdbc, 1.2, 'planks'), inside: s({ color: 0x241d17, roughness: 1 }), roof: zinc, iron, brass: s({ color: 0xb08a3a, roughness: 0.3, metalness: 1 }),
-      glass: s({ color: 0x1b2a2e, roughness: 0.05, transparent: true, opacity: 0.3, envMapIntensity: 2, depthWrite: false }), goods: s({ map: t.goods, roughness: 0.7 }), sign: s({ map: t.sign, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }),
+      glass: s({ color: 0x1b2a2e, roughness: 0.05, transparent: true, opacity: 0.3, envMapIntensity: 2, depthWrite: false }), goods: s({ map: t.goods, roughness: 0.7 }), sign,
       blindA: linen(0xb24a38), blindB: linen(0xe6dcc0),
     }, P.kiosk, ['frame', 'panel', 'roof', 'counter', 'blindA', 'blindB']);
   }
